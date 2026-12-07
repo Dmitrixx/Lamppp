@@ -1,0 +1,4 @@
+This is an experimental WebView prototype, not an official Lampac/Lampa APK.
+Target device: HAKU K3 Ultra Max (Android 9, API 28, 32-bit ARM userspace).
+Known risk: installed Android System WebView is version 66.0.3359.158.
+Compatibility, remote-control behavior, playback and performance are NOT yet verified on device.
