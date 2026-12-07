@@ -112,7 +112,20 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient());
-        setContentView(web);
+        android.widget.FrameLayout browser = new android.widget.FrameLayout(this);
+        browser.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        Button exit = new Button(this);
+        exit.setText("Выйти");
+        exit.setAllCaps(false);
+        exit.setTextColor(Color.WHITE);
+        exit.setTextSize(14);
+        exit.setBackground(shape(Color.rgb(55, 30, 38), Color.rgb(110, 57, 68)));
+        exit.setOnClickListener(v -> finish());
+        android.widget.FrameLayout.LayoutParams exitParams = new android.widget.FrameLayout.LayoutParams(
+                dp(104), dp(48), Gravity.TOP | Gravity.RIGHT);
+        exitParams.setMargins(0, dp(10), dp(10), 0);
+        browser.addView(exit, exitParams);
+        setContentView(browser);
         web.loadUrl(base + "/");
     }
 

@@ -1,7 +1,6 @@
 package dev.haku.lampac;
 
 import android.content.Context;
-import android.content.pm.ApplicationInfo;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -75,13 +74,10 @@ final class ProjectorProotHost implements ProotHost {
         String[] libs = {"libpr-cli.so", "libproot.so", "libproot-loader.so", "libptyjni.so"};
         for (String name : libs) {
             if (findLibrary(name) == null) {
-                ApplicationInfo info = context.getApplicationInfo();
-                String secondary = info.secondaryNativeLibraryDir == null ? "(нет)" : info.secondaryNativeLibraryDir;
-                throw new IOException("Не найдена нативная библиотека " + name + ". Каталог: "
-                        + nativeDir.getAbsolutePath() + "; дополнительный каталог: " + secondary
-                        + "; 64-битный процесс: " + Process.is64Bit() + "; ABI устройства: "
-                        + java.util.Arrays.toString(Build.SUPPORTED_ABIS)
-                        + ". Переустановите актуальный APK для ARMv7.");
+                throw new IOException("Не найдена нативная библиотека " + name + ". Каталог приложения: "
+                        + nativeDir.getAbsolutePath() + "; 64-битный процесс: " + Process.is64Bit()
+                        + "; ABI устройства: " + java.util.Arrays.toString(Build.SUPPORTED_ABIS)
+                        + ". Проверьте, что установлен APK с библиотеками ARMv7.");
             }
         }
         File[] dirs = {
@@ -99,14 +95,8 @@ final class ProjectorProotHost implements ProotHost {
     }
 
     private File findLibrary(String library) {
-        File primary = new File(nativeDir, library);
-        if (primary.isFile()) return primary;
-        String secondaryPath = context.getApplicationInfo().secondaryNativeLibraryDir;
-        if (secondaryPath != null) {
-            File secondary = new File(secondaryPath, library);
-            if (secondary.isFile()) return secondary;
-        }
-        return null;
+        File libraryFile = new File(nativeDir, library);
+        return libraryFile.isFile() ? libraryFile : null;
     }
 
     private void link(String library, String relative) throws IOException {
