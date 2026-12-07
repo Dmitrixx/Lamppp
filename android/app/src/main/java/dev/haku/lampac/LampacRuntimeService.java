@@ -113,6 +113,7 @@ public final class LampacRuntimeService extends Service {
         String packages = "set -e; apt-get update; apt-get install -y --no-install-recommends opensysusers; "
                 + "dpkg --root=/ --configure -a; apt-get install -y --no-install-recommends ca-certificates curl fontconfig "
                 + icu + " zlib1g tar nodejs unzip libgcc-s1 libstdc++6; apt-get clean; rm -rf /var/lib/apt/lists/*";
+        int apt = runAsRoot(launcher, packages);
         if (apt != 0) throw new IOException("Установка системных пакетов Debian завершилась с кодом " + apt);
 
         File downloads = new File(getFilesDir(), "lampac/downloads");
