@@ -99,6 +99,11 @@ public final class LampacRuntimeService extends Service {
         ProotLauncher launcher = new ProotLauncher(host);
         boolean arm32 = host.isArm32Process();
         File rootfs = host.rootfsDir;
+        if (new File(rootfs, "opt/dotnet/dotnet").isFile() && containsCoreDll(new File(rootfs, "opt/lampac"))) {
+            publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
+            startServer(launcher);
+            return;
+        }
         if (!new File(rootfs, "etc/debian_version").isFile()) {
             String image = arm32 ? "docker.io/arm32v7/debian:13-slim" : "docker.io/library/debian:forky-slim";
             publish("Загружаем Debian для " + (arm32 ? "ARMv7" : "ARM64") + "…");
