@@ -75,3 +75,50 @@ Jacket-Android содержит отдельный PRoot engine с ABI `arm64-v8
 ## Текущая граница
 
 На этом этапе Lamppp всё ещё является WebView-клиентом. Этот документ фиксирует подтверждённую архитектуру и порядок реализации; он не означает, что PRoot или Lampac уже добавлены в APK.
+
+
+## Аудит исходного PRoot engine (2026-12-07)
+
+Проверен исходный проект `Dmitrixx/Jacket-Android`, ветка `projector`, и его git submodule `oonid/pr`.
+
+Зафиксированные ревизии:
+- PRoot engine source: `oonid/pr` commit `ff60a1204b4b3466e2bc8a2b8cd0a621aef598d1`.
+- Lampac source submodule в Jacket: `lampac-nextgen/lampac` commit `7941d27e02d1ddcab242baaae92577fbd6140521`.
+
+### Лицензии PRoot
+
+Файл `LICENSE` в ревизии `oonid/pr` содержит карту:
+- `android/` — MIT.
+- `src/proot/` — GPL-2.0-or-later.
+- `src/pr-cli/` — GPL-3.0-or-later.
+- `src/proot-integration-test/` — MIT.
+- `libproot.so` собирается из PRoot и talloc; upstream notice указывает GPL-2.0-or-later для PRoot и GPL-3.0 как итоговую лицензию с учётом LGPL-3.0-or-later talloc.
+- `libproot-loader.so` — GPL-2.0-or-later.
+- `libpr-cli.so` — GPL-3.0-or-later.
+- Вендорные каталоги имеют отдельные лицензии; notices и тексты должны сопровождать распространение.
+
+Upstream license map: https://github.com/oonid/pr/blob/ff60a1204b4b3466e2bc8a2b8cd0a621aef598d1/LICENSE
+
+### Что найдено в Jacket
+
+- Отдельный Android library module `:proot-engine`: Kotlin API `ProotHost`, `ProotLauncher`, JNI PTY и CMake.
+- Host/bootstrap использует `ApplicationInfo.nativeLibraryDir` для ELF и приватные каталоги приложения для prefix/home/cache.
+- Есть ARM32 build script `tools/build-proot-arm32.sh`; он требует Android NDK r27c, Rust target `armv7-linux-androideabi` и специальные патчи для ARMv7/Android 9 loader, TLS и syscall compatibility.
+- В зафиксированной ревизии PRoot submodule в дереве найдены готовые JNI-библиотеки ARM64; ARM32 артефакты создаются отдельным build script, а не представлены готовым комплектом в этой ревизии.
+
+### Ограничения текущего Lamppp
+
+- Приложение пока Java-only WebView shell; Kotlin plugin и PRoot library module не подключены.
+- Текущий `minSdk 23`; upstream `:proot-engine` объявляет `minSdk 28`. Это соответствует Android 9/API 28 целевого HAKU, но требует поднять минимум приложения либо отдельно сохранить удалённый режим на старых Android.
+- Текущий GitHub Actions workflow только запускает `assembleDebug`; он не инициализирует submodules, не устанавливает NDK r27c/Rust и не собирает ARMv7 PRoot.
+- Нельзя считать PRoot перенесённым, пока git submodule, Gradle module, ARMv7 native build и runtime preflight не включены в Lamppp и не пройдены на устройстве.
+
+### Следующая реализация
+
+1. Добавить upstream PRoot как зафиксированный git submodule и сохранить LICENSE/vendor notices.
+2. Подключить Kotlin Android plugin и отдельный `:proot-engine` module, не копируя Jacket UI.
+3. Перенести только минимальные host/bootstrap/command runner и foreground-service lifecycle.
+4. Перенести ARM32 build scripts и необходимые патчи с сохранением авторства/лицензий; настроить CI на NDK r27c + Rust.
+5. Сначала собрать ARMv7 APK и пройти PRoot preflight на HAKU; только затем добавлять Debian rootfs и Lampac installer.
+
+Статус после аудита: upstream источник и лицензии идентифицированы; код PRoot в Lamppp ещё не интегрирован, ARMv7 APK не собран.
