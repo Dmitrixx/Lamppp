@@ -25,6 +25,7 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,8 +46,8 @@ public final class LampacRuntimeService extends Service {
     private static final String CHANNEL = "lampac-runtime";
     private static final int NOTIFICATION_ID = 9118;
     private static final String LAMPAC_VERSION = "1.90.2";
-    private static final String LAMPAC_SHA256 = "717e760d03f7c2e338f6cfd65030a222a1e6497dab56a848dff3f773d19d0cc9";
-    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.90.2/lampac-nextgen.zip";
+    private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
+    private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final String DOTNET_VERSION = "10.0.15";
     private static final String DOTNET_ARM32_SHA512 = "487a707e8e16080424e239fb8eeabccaa9d91a520197322d28de8d1dc15ed21edcce2de15f77ee8fa776e27f14708afdc5fa2dfabc75cef459872197de60a589";
     private static final String DOTNET_ARM64_SHA512 = "1d82a6822871c0e750d2d3d3b9b27657d24a2083eb999c2f78b39b0cd10862178cb2c6d21f941579cd521baf5738a78d3378e5754c5895a93d7546135eb40ec6";
@@ -101,6 +102,8 @@ public final class LampacRuntimeService extends Service {
         File rootfs = host.rootfsDir;
         if (new File(rootfs, "opt/dotnet/dotnet").isFile() && containsCoreDll(new File(rootfs, "opt/lampac"))) {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
+            updateLampacIfNeeded(host, launcher, true);
+            installTorrServerPatch(host, launcher);
             startServer(launcher);
             return;
         }
@@ -162,8 +165,100 @@ public final class LampacRuntimeService extends Service {
             throw new IOException("Lampac ещё не установлен. Нажмите «Установить и запустить».");
         }
         ProotLauncher launcher = new ProotLauncher(host);
+        updateLampacIfNeeded(host, launcher, false);
         installTorrServerPatch(host, launcher);
         startServer(launcher);
+    }
+
+    private void updateLampacIfNeeded(ProjectorProotHost host, ProotLauncher launcher, boolean force) throws Exception {
+        long now = System.currentTimeMillis();
+        long last = getSharedPreferences("lampac_haku", MODE_PRIVATE).getLong("lampac_update_check", 0L);
+        if (!force && now - last < UPDATE_CHECK_INTERVAL) return;
+        publish("Проверяем новую версию Lampac…");
+        JSONObject release;
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LAMPAC_RELEASE_API).openConnection();
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("Accept", "application/vnd.github+json");
+            connection.setRequestProperty("User-Agent", "Lampac-HAKU-Android");
+            if (connection.getResponseCode() != 200) throw new IOException("GitHub вернул HTTP " + connection.getResponseCode());
+            byte[] data;
+            try (InputStream in = connection.getInputStream(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] b = new byte[8192]; int n;
+                while ((n = in.read(b)) >= 0) if (n > 0) { if (out.size() > 1024 * 1024) throw new IOException("Слишком большой ответ GitHub."); out.write(b, 0, n); }
+                data = out.toByteArray();
+            }
+            release = new JSONObject(new String(data, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception error) {
+            publish("Не удалось проверить обновление Lampac; запускаем установленную версию.");
+            Log.w(TAG, "Lampac update check failed", error);
+            return;
+        } finally { if (connection != null) connection.disconnect(); }
+        getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putLong("lampac_update_check", now).apply();
+        String latest = release.optString("tag_name", "").replaceFirst("^[vV]", "");
+        if (latest.isEmpty() || compareVersions(latest, LAMPAC_VERSION) <= 0) {
+            publish("Lampac актуален • " + (latest.isEmpty() ? LAMPAC_VERSION : latest));
+            return;
+        }
+        JSONObject asset = null;
+        org.json.JSONArray assets = release.optJSONArray("assets");
+        if (assets != null) for (int i = 0; i < assets.length(); i++) {
+            JSONObject candidate = assets.optJSONObject(i);
+            if (candidate != null && "lampac-nextgen.zip".equals(candidate.optString("name"))) { asset = candidate; break; }
+        }
+        if (asset == null) { publish("Для Lampac " + latest + " не найден ZIP-архив; оставлена текущая версия."); return; }
+        String url = asset.optString("browser_download_url", "");
+        String digest = asset.optString("digest", "");
+        if (!digest.matches("(?i)^sha256:[0-9a-f]{64}$")) { publish("У релиза Lampac нет SHA-256; обновление пропущено."); return; }
+        File archive = new File(host.cacheDir, "lampac-update-" + latest + ".zip");
+        publish("Загружаем Lampac " + latest + "…");
+        File downloaded = downloadVerified(url, archive, "SHA-256", digest.substring(7), MAX_LAMPAC_ZIP);
+        long expanded = zipExpandedSize(downloaded);
+        long free = new StatFs(host.rootfsDir.getAbsolutePath()).getAvailableBytes();
+        if (free < expanded + 128L * 1024L * 1024L) { downloaded.delete(); throw new IOException("Недостаточно места для обновления Lampac."); }
+        File currentCore = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
+        File currentConfig = currentCore == null ? null : new File(currentCore.getParentFile(), "init.conf");
+        File savedConfig = new File(host.cacheDir, "lampac-init-preserved.conf");
+        boolean hadConfig = currentConfig != null && currentConfig.isFile();
+        if (hadConfig) copyFile(currentConfig, savedConfig);
+        publish("Устанавливаем Lampac " + latest + " (настройки сохраняются)…");
+        String command = "set -e; mkdir -p /opt/lampac; unzip -oq /tmp/" + downloaded.getName() + " -d /opt/lampac; "
+                + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \\"$core\\"; "
+                + "test -f \\"$(dirname \\"$core\\")/Shared.dll\\"; "
+                + (hadConfig ? "cp /tmp/lampac-init-preserved.conf \\"$(dirname \\"$core\\")/init.conf\\"; " : "")
+                + "rm -f /tmp/" + downloaded.getName() + " /tmp/lampac-init-preserved.conf";
+        int code;
+        try { code = runAsRoot(launcher, command); } finally { downloaded.delete(); savedConfig.delete(); }
+        if (code != 0) throw new IOException("Обновление Lampac завершилось с кодом " + code + ".");
+        getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putString("lampac_version", latest).apply();
+        publish("Lampac обновлён до " + latest + ". Запускаем сервер…");
+    }
+
+    private int compareVersions(String a, String b) {
+        String[] x = a.split("[.-]"), y = b.split("[.-]");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? leadingNumber(x[i]) : 0;
+            int q = i < y.length ? leadingNumber(y[i]) : 0;
+            if (p != q) return p < q ? -1 : 1;
+        }
+        return 0;
+    }
+
+    private int leadingNumber(String value) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\\\d+)").matcher(value);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    private File findFile(File dir, String name) {
+        File[] files = dir == null ? null : dir.listFiles();
+        if (files == null) return null;
+        for (File file : files) {
+            if (file.isFile() && name.equals(file.getName())) return file;
+            if (file.isDirectory()) { File found = findFile(file, name); if (found != null) return found; }
+        }
+        return null;
     }
 
     private void installTorrServerPatch(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
@@ -328,7 +423,7 @@ public final class LampacRuntimeService extends Service {
     private boolean allowedHost(String host) {
         if (host == null) return false;
         String h = host.toLowerCase(Locale.ROOT);
-        return h.equals("github.com") || h.equals("release-assets.githubusercontent.com")
+        return h.equals("api.github.com") || h.equals("github.com") || h.equals("release-assets.githubusercontent.com")
                 || h.equals("objects.githubusercontent.com") || h.equals("builds.dotnet.microsoft.com");
     }
 
