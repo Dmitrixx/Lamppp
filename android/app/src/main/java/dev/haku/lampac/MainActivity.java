@@ -50,7 +50,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("lampac_haku", MODE_PRIVATE);
+        if (prefs.getBoolean("keep_screen_on", true)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         showDashboard(0);
+        if (prefs.getBoolean("auto_start", false)) startRuntime(LampacRuntimeService.ACTION_START);
     }
     private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
     private android.graphics.drawable.GradientDrawable shape(int color,int stroke) {
