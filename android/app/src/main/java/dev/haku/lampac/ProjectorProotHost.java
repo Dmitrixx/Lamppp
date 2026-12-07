@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.nio.file.Files;
 
 import id.or.oo.pr.engine.ProotHost;
 
@@ -96,7 +97,7 @@ final class ProjectorProotHost implements ProotHost {
         try {
             if (android.system.Os.readlink(link.getAbsolutePath()).equals(target.getAbsolutePath())) return;
         } catch (Exception ignored) { }
-        try { Os.unlink(link.getAbsolutePath()); } catch (Exception ignored) { }
+        try { Files.deleteIfExists(link.toPath()); } catch (Exception ignored) { }
         if (link.exists() && !link.delete()) throw new IOException("Не удалось заменить ссылку " + link);
         try { Os.symlink(target.getAbsolutePath(), link.getAbsolutePath()); }
         catch (Exception error) { throw new IOException("Не удалось создать ссылку на " + library, error); }
