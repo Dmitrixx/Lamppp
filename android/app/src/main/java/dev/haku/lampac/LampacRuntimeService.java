@@ -186,12 +186,11 @@ public final class LampacRuntimeService extends Service {
                 if (probeLocalServer()) {
                     publish("Lampac работает • http://127.0.0.1:9118");
                     updateNotification("Lampac работает • 127.0.0.1:9118");
-                    throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
                 }
+                Thread.sleep(100);
+            }
             if (android.os.SystemClock.elapsedRealtime() - started > 5 * 60_000L && !probeLocalServer()) {
                 throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
-            }
-                Thread.sleep(100);
             }
         }
         Integer code = serverSession.getExitCode();
