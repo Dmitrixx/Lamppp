@@ -143,7 +143,7 @@ public final class LampacRuntimeService extends Service {
         publish("Распаковываем Lampac и создаём конфигурацию локального сервера…");
         String install = "set -e; rm -rf /opt/lampac; mkdir -p /opt/lampac; unzip -q /tmp/lampac-nextgen.zip -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
-                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]}}' > \"$server_dir/init.conf\"; "
+                + "server_dir=$(dirname \"$core\"); test -f \"$server_dir/Shared.dll\"; "
                 + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]}}' > \"$server_dir/init.conf\"; "
                 + "rm -f /tmp/lampac-nextgen.zip; test -x /opt/dotnet/dotnet";
         int installCode = runAsRoot(launcher, install);
