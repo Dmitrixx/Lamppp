@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'third_party/oonid-pr'
+      - '.gitmodules'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 permissions:
@@ -12,13 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 cmake;3.22.1 ndk;27.2.12479018'
       - name: Set up Gradle
         uses: gradle/gradle-build-action@v3
         with:
