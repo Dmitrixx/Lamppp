@@ -149,6 +149,7 @@ public final class LampacRuntimeService extends Service {
         int installCode = runAsRoot(launcher, install);
         lampac.delete();
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
+        installTorrServerPatch(host, launcher);
         publish("Lampac установлен. Запускаем локальный сервер…");
         startServer(launcher);
     }
@@ -160,7 +161,30 @@ public final class LampacRuntimeService extends Service {
         if (!new File(rootfs, "opt/dotnet/dotnet").isFile() || !containsCoreDll(new File(rootfs, "opt/lampac"))) {
             throw new IOException("Lampac ещё не установлен. Нажмите «Установить и запустить».");
         }
-        startServer(new ProotLauncher(host));
+        ProotLauncher launcher = new ProotLauncher(host);
+        installTorrServerPatch(host, launcher);
+        startServer(launcher);
+    }
+
+    private void installTorrServerPatch(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
+        File staged = new File(host.cacheDir, "torrserver-ModInit.cs");
+        try (InputStream input = getAssets().open("lampac-patches/TorrServer/ModInit.cs");
+             FileOutputStream output = new FileOutputStream(staged)) {
+            byte[] buffer = new byte[16 * 1024];
+            int count;
+            while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
+            output.getFD().sync();
+        }
+        String command = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
+                + "test -n \"$core\"; server_dir=$(dirname \"$core\"); "
+                + "mkdir -p \"$server_dir/module/TorrServer\"; "
+                + "cp /tmp/torrserver-ModInit.cs \"$server_dir/module/TorrServer/ModInit.cs\"; "
+                + "rm -f /tmp/torrserver-ModInit.cs; test -s \"$server_dir/module/TorrServer/ModInit.cs\"";
+        int code;
+        try { code = runAsRoot(launcher, command); }
+        finally { staged.delete(); }
+        if (code != 0) throw new IOException("Не удалось применить Android ARM32-патч TorrServer (код " + code + ").");
+        publish("Подготовлен выбор совместимой сборки TorrServer по архитектуре .NET-процесса.");
     }
 
     private void startServer(ProotLauncher launcher) throws Exception {
