@@ -44,6 +44,12 @@ android {
         }
     }
 
+    // This app is sideloaded on Android 9 projectors; keep targetSdk 28 intentionally.
+    // Google Play's target-SDK policy is not applicable to this distribution.
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging true
