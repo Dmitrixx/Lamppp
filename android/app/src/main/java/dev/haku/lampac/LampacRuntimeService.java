@@ -181,14 +181,16 @@ public final class LampacRuntimeService extends Service {
             int count = serverSession.read(buffer, 0, buffer.length);
             if (count > 0) {
                 String line = new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8);
-                Log.i(TAG, sanitize(line));
+                Log.i(TAG, safe(line));
             } else {
                 if (probeLocalServer()) {
                     publish("Lampac работает • http://127.0.0.1:9118");
                     updateNotification("Lampac работает • 127.0.0.1:9118");
-                } else if (android.os.SystemClock.elapsedRealtime() - started > 5 * 60_000L) {
                     throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
                 }
+            if (android.os.SystemClock.elapsedRealtime() - started > 5 * 60_000L && !probeLocalServer()) {
+                throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
+            }
                 Thread.sleep(100);
             }
         }
@@ -209,7 +211,7 @@ public final class LampacRuntimeService extends Service {
         try {
             while (!stopping.get() && session.getExitCode() == null) {
                 int count = session.read(buffer, 0, buffer.length);
-                if (count > 0) Log.i(TAG, sanitize(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8)));
+                if (count > 0) Log.i(TAG, safe(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8)));
                 else Thread.sleep(60);
             }
             if (stopping.get()) throw new IOException("Операция остановлена пользователем");
