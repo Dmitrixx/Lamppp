@@ -51,12 +51,20 @@ public class MainActivity extends Activity {
         root.setPadding(42, 24, 42, 24);
         root.setBackgroundColor(Color.rgb(12, 18, 28));
 
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
         title.setText("LAMPAC HAKU");
         title.setTextColor(Color.WHITE);
         title.setTextSize(28);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button exit = new Button(this);
+        exit.setText("ВЫЙТИ");
+        exit.setOnClickListener(v -> finish());
+        topBar.addView(exit, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
         TextView hint = new TextView(this);
         hint.setText("Локальный сервер запускается непосредственно на проекторе");
@@ -166,8 +174,17 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else showSetup();
+        if (web != null && web.canGoBack()) {
+            web.goBack();
+            return;
+        }
+        if (web != null) {
+            web.destroy();
+            web = null;
+            showSetup();
+            return;
+        }
+        finish();
     }
 
     @Override protected void onResume() {
