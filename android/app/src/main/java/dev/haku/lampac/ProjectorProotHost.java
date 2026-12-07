@@ -1,6 +1,7 @@
 package dev.haku.lampac;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -73,7 +74,15 @@ final class ProjectorProotHost implements ProotHost {
         if (!isSupported()) throw new IOException("Для встроенного PRoot нужен ARM64 или ARMv7 Android.");
         String[] libs = {"libpr-cli.so", "libproot.so", "libproot-loader.so", "libptyjni.so"};
         for (String name : libs) {
-            if (!new File(nativeDir, name).isFile()) throw new IOException("В APK отсутствует " + name + " для ABI проектора.");
+            if (findLibrary(name) == null) {
+                ApplicationInfo info = context.getApplicationInfo();
+                String secondary = info.secondaryNativeLibraryDir == null ? "(нет)" : info.secondaryNativeLibraryDir;
+                throw new IOException("Не найдена нативная библиотека " + name + ". Каталог: "
+                        + nativeDir.getAbsolutePath() + "; дополнительный каталог: " + secondary
+                        + "; 64-битный процесс: " + Process.is64Bit() + "; ABI устройства: "
+                        + java.util.Arrays.toString(Build.SUPPORTED_ABIS)
+                        + ". Переустановите актуальный APK для ARMv7.");
+            }
         }
         File[] dirs = {
             prefixDir, homeDir, cacheDir, new File(prefixDir, "bin"),
@@ -89,8 +98,20 @@ final class ProjectorProotHost implements ProotHost {
         link("libproot-loader.so", "bin/proot-loader");
     }
 
+    private File findLibrary(String library) {
+        File primary = new File(nativeDir, library);
+        if (primary.isFile()) return primary;
+        String secondaryPath = context.getApplicationInfo().secondaryNativeLibraryDir;
+        if (secondaryPath != null) {
+            File secondary = new File(secondaryPath, library);
+            if (secondary.isFile()) return secondary;
+        }
+        return null;
+    }
+
     private void link(String library, String relative) throws IOException {
-        File target = new File(nativeDir, library);
+        File target = findLibrary(library);
+        if (target == null) throw new IOException("Не найдена библиотека " + library + " в " + nativeDir);
         File link = new File(prefixDir, relative);
         File parent = link.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("Не удалось создать " + parent);
