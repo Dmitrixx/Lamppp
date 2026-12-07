@@ -57,21 +57,42 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         working-directory: android
+        run: gradle assembleDebug --no-daemon --max-workers=2
+      - name: Restore release signing key
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LAMPAC_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LAMPAC_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LAMPAC_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.LAMPAC_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for attempt in 1 2 3 4; do
-            echo "Gradle build attempt $attempt/4"
-            if gradle assembleDebug --no-daemon --max-workers=2; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              sleep $((attempt * 25))
-            fi
-          done
-          echo "Gradle build failed after four attempts" >&2
-          exit 1
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not configured; only debug APK will be built."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/lampac-signing"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/lampac-signing/lampac-release.jks"
+          test -s "$RUNNER_TEMP/lampac-signing/lampac-release.jks"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Build signed release APK
+        if: steps.signing.outputs.ready == 'true'
+        working-directory: android
+        env:
+          LAMPAC_SIGNING_STORE_FILE: ${{ runner.temp }}/lampac-signing/lampac-release.jks
+          LAMPAC_SIGNING_STORE_PASSWORD: ${{ secrets.LAMPAC_KEYSTORE_PASSWORD }}
+          LAMPAC_SIGNING_KEY_ALIAS: ${{ secrets.LAMPAC_KEY_ALIAS }}
+          LAMPAC_SIGNING_KEY_PASSWORD: ${{ secrets.LAMPAC_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         with:
           name: haku-lampac-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.ready == 'true'
+        with:
+          name: haku-lampac-signed-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
