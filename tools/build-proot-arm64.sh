@@ -26,6 +26,9 @@ python3 "$ROOT/tools/patch-proot-arm32-syscalls.py" "$PR_ROOT"
 # Point it at the SDK-managed NDK selected by the workflow, without copying it.
 mkdir -p "$PR_ROOT/build/ndk"
 ln -sfn "$NDK" "$PR_ROOT/build/ndk/android-ndk-r27c"
+# The CLI build also compiles its embedded integration-test executable for Android.
+# Install the Rust standard library target explicitly on clean CI runners.
+rustup target add aarch64-linux-android
 "$PR_ROOT/scripts/build-pr-cli.sh"
 
 NATIVE_OUT="$PR_ROOT/android/proot-engine/src/main/jniLibs/arm64-v8a"
