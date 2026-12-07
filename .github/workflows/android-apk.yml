@@ -32,6 +32,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential make python3 binutils file curl unzip
       - name: Configure Android NDK
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Install Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi
       - name: Build PRoot ARM64 runtime
         run: bash tools/build-proot-arm64.sh
       - name: Build and verify PRoot ARMv7 runtime
