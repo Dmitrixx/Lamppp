@@ -110,9 +110,9 @@ public final class LampacRuntimeService extends Service {
 
         publish("Устанавливаем системные библиотеки Debian…");
         String icu = arm32 ? "libicu76" : "libicu78";
-        String packages = "set -e; apt-get update; apt-get install -y --no-install-recommends opensysusers ca-certificates curl fontconfig "
-                + icu + " zlib1g tar nodejs unzip libgcc-s1 libstdc++6";
-        int apt = runAsRoot(launcher, packages);
+        String packages = "set -e; apt-get update; apt-get install -y --no-install-recommends opensysusers; "
+                + "dpkg --root=/ --configure -a; apt-get install -y --no-install-recommends ca-certificates curl fontconfig "
+                + icu + " zlib1g tar nodejs unzip libgcc-s1 libstdc++6; apt-get clean; rm -rf /var/lib/apt/lists/*";
         if (apt != 0) throw new IOException("Установка системных пакетов Debian завершилась с кодом " + apt);
 
         File downloads = new File(getFilesDir(), "lampac/downloads");
@@ -146,7 +146,7 @@ public final class LampacRuntimeService extends Service {
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
                 + "server_dir=$(dirname \"$core\"); test -f \"$server_dir/Shared.dll\"; "
                 + "if [ ! -f \"$server_dir/init.conf\" ]; then "
-                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"}}' > \"$server_dir/init.conf\"; fi; "
+                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]}}' > \"$server_dir/init.conf\"; fi; "
                 + "rm -f /tmp/lampac-nextgen.zip; test -x /opt/dotnet/dotnet";
         int installCode = runAsRoot(launcher, install);
         lampac.delete();
