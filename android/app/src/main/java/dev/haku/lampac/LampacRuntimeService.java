@@ -207,6 +207,7 @@ public final class LampacRuntimeService extends Service {
         if (serverSession == null) throw new IOException("Не удалось запустить процесс Lampac через PRoot");
         publish("Lampac запускается на 127.0.0.1:9118…");
         long started = android.os.SystemClock.elapsedRealtime();
+        long lastProbe = 0;
         boolean readyAnnounced = false;
         byte[] buffer = new byte[8192];
         try {
@@ -216,14 +217,20 @@ public final class LampacRuntimeService extends Service {
                     String line = new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8);
                     Log.i(TAG, safe(line));
                 } else {
-                    if (!readyAnnounced && probeLocalServer()) {
+                    Thread.sleep(100);
+                }
+                // Probe independently of stdout traffic: Lampac may keep writing logs
+                // while already serving HTTP requests.
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (!readyAnnounced && now - lastProbe >= 1500) {
+                    lastProbe = now;
+                    if (probeLocalServer()) {
                         readyAnnounced = true;
                         publish("Lampac работает • http://127.0.0.1:9118");
                         updateNotification("Lampac работает • 127.0.0.1:9118");
                     }
-                    Thread.sleep(100);
                 }
-                if (!readyAnnounced && android.os.SystemClock.elapsedRealtime() - started > 5 * 60_000L) {
+                if (!readyAnnounced && now - started > 5 * 60_000L) {
                     throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
                 }
             }
