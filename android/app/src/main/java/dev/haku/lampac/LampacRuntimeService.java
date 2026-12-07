@@ -116,23 +116,18 @@ public final class LampacRuntimeService extends Service {
         int apt = runAsRoot(launcher, packages);
         if (apt != 0) throw new IOException("Установка системных пакетов Debian завершилась с кодом " + apt);
 
-        File downloads = new File(getFilesDir(), "lampac/downloads");
-        if (!downloads.exists() && !downloads.mkdirs()) throw new IOException("Не удалось создать каталог загрузок");
         String dotnetUrl = arm32 ? DOTNET_ARM32_URL : DOTNET_ARM64_URL;
         String dotnetHash = arm32 ? DOTNET_ARM32_SHA512 : DOTNET_ARM64_SHA512;
         String dotnetName = "aspnetcore-runtime-" + DOTNET_VERSION + (arm32 ? "-linux-arm.tar.gz" : "-linux-arm64.tar.gz");
         publish("Загружаем .NET " + DOTNET_VERSION + "…");
-        File dotnet = downloadVerified(dotnetUrl, new File(downloads, dotnetName), "SHA-512", dotnetHash, MAX_DOTNET_TAR);
-        File dotnetTmp = new File(host.cacheDir, "dotnet-runtime.tar.gz");
-        copyFile(dotnet, dotnetTmp);
+        File dotnet = downloadVerified(dotnetUrl, new File(host.cacheDir, dotnetName), "SHA-512", dotnetHash, MAX_DOTNET_TAR);
         publish("Устанавливаем .NET в Debian…");
-        int dotnetCode = runAsRoot(launcher, "set -e; mkdir -p /opt/dotnet; tar -xzf /tmp/dotnet-runtime.tar.gz -C /opt/dotnet; test -x /opt/dotnet/dotnet; rm -f /tmp/dotnet-runtime.tar.gz");
+        int dotnetCode = runAsRoot(launcher, "set -e; mkdir -p /opt/dotnet; tar -xzf /tmp/" + dotnetName + " -C /opt/dotnet; test -x /opt/dotnet/dotnet; rm -f /tmp/" + dotnetName);
         dotnet.delete();
-        dotnetTmp.delete();
         if (dotnetCode != 0) throw new IOException("Установка .NET завершилась с кодом " + dotnetCode);
 
         publish("Загружаем Lampac NextGen " + LAMPAC_VERSION + " (архив около 480 МБ)…");
-        File lampac = downloadVerified(LAMPAC_URL, new File(downloads, "lampac-nextgen-" + LAMPAC_VERSION + ".zip"),
+        File lampac = downloadVerified(LAMPAC_URL, new File(host.cacheDir, "lampac-nextgen.zip"),
                 "SHA-256", LAMPAC_SHA256, MAX_LAMPAC_ZIP);
         long expanded = zipExpandedSize(lampac);
         long free = new StatFs(rootfs.getAbsolutePath()).getAvailableBytes();
@@ -140,8 +135,6 @@ public final class LampacRuntimeService extends Service {
             lampac.delete();
             throw new IOException("Недостаточно места в хранилище проектора для распаковки Lampac.");
         }
-        File lampacTmp = new File(host.cacheDir, "lampac-nextgen.zip");
-        copyFile(lampac, lampacTmp);
         publish("Распаковываем Lampac и создаём конфигурацию локального сервера…");
         String install = "set -e; rm -rf /opt/lampac; mkdir -p /opt/lampac; unzip -q /tmp/lampac-nextgen.zip -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
@@ -151,7 +144,6 @@ public final class LampacRuntimeService extends Service {
                 + "rm -f /tmp/lampac-nextgen.zip; test -x /opt/dotnet/dotnet";
         int installCode = runAsRoot(launcher, install);
         lampac.delete();
-        lampacTmp.delete();
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
         publish("Lampac установлен. Запускаем локальный сервер…");
         startServer(launcher);
