@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.WindowManager;
+import android.view.View;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -44,94 +45,44 @@ public class MainActivity extends Activity {
         showSetup();
     }
 
+    private int dp(float value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
+    private android.graphics.drawable.GradientDrawable shape(int color, int stroke) {
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(16));
+        if(stroke!=Color.TRANSPARENT)d.setStroke(dp(1),stroke); return d;
+    }
+    private Button actionButton(String label, boolean primary, Runnable action) {
+        Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(16);
+        b.setTextColor(primary?Color.rgb(8,25,27):Color.WHITE); b.setPadding(dp(18),dp(12),dp(18),dp(12)); b.setMinHeight(dp(54));
+        b.setBackground(shape(primary?Color.rgb(111,245,211):Color.rgb(31,43,58),primary?Color.TRANSPARENT:Color.rgb(57,76,96)));
+        b.setOnClickListener(v->action.run()); return b;
+    }
+    private LinearLayout.LayoutParams fullWidth(){return new LinearLayout.LayoutParams(-1,-2);}
+    private void addGap(LinearLayout parent,int h){View v=new View(this);parent.addView(v,new LinearLayout.LayoutParams(1,dp(h)));}
     private void showSetup() {
-        web = null;
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(42, 24, 42, 24);
-        root.setBackgroundColor(Color.rgb(12, 18, 28));
-
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText("LAMPAC HAKU");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(28);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button exit = new Button(this);
-        exit.setText("ВЫЙТИ");
-        exit.setOnClickListener(v -> finish());
-        topBar.addView(exit, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView hint = new TextView(this);
-        hint.setText("Локальный сервер запускается непосредственно на проекторе");
-        hint.setTextColor(Color.LTGRAY);
-        hint.setTextSize(16);
-        hint.setGravity(Gravity.CENTER);
-        root.addView(hint);
-
-        status = new TextView(this);
-        status.setTextColor(Color.rgb(111, 245, 211));
-        status.setTextSize(16);
-        status.setPadding(0, 18, 0, 18);
-        status.setText(prefs.getString("runtime_status", "Lampac ещё не установлен"));
-        root.addView(status);
-
-        Button install = new Button(this);
-        install.setText("УСТАНОВИТЬ И ЗАПУСТИТЬ LAMPAC");
-        install.setOnClickListener(v -> startRuntime(LampacRuntimeService.ACTION_INSTALL_START));
-        root.addView(install);
-
-        Button start = new Button(this);
-        start.setText("ЗАПУСТИТЬ УСТАНОВЛЕННЫЙ СЕРВЕР");
-        start.setOnClickListener(v -> startRuntime(LampacRuntimeService.ACTION_START));
-        root.addView(start);
-
-        Button stop = new Button(this);
-        stop.setText("ОСТАНОВИТЬ LAMPAC");
-        stop.setOnClickListener(v -> {
-            Intent intent = new Intent(this, LampacRuntimeService.class).setAction(LampacRuntimeService.ACTION_STOP);
-            startService(intent);
-        });
-        root.addView(stop);
-
-        Button openLocal = new Button(this);
-        openLocal.setText("ОТКРЫТЬ LAMPA • 127.0.0.1:9118");
-        openLocal.setOnClickListener(v -> openServer(LOCAL_SERVER));
-        root.addView(openLocal);
-
-        TextView remoteLabel = new TextView(this);
-        remoteLabel.setText("Или подключиться к другому серверу:");
-        remoteLabel.setTextColor(Color.LTGRAY);
-        remoteLabel.setPadding(0, 16, 0, 4);
-        root.addView(remoteLabel);
-
-        address = new EditText(this);
-        address.setSingleLine(true);
-        address.setTextColor(Color.WHITE);
-        address.setHintTextColor(Color.GRAY);
-        address.setHint("http://192.168.1.20:9118");
-        address.setText(prefs.getString("server", ""));
-        root.addView(address);
-
-        Button connect = new Button(this);
-        connect.setText("ПОДКЛЮЧИТЬСЯ К СЕРВЕРУ В СЕТИ");
-        connect.setOnClickListener(v -> {
-            String url = normalize(address.getText().toString().trim());
-            if (url != null) {
-                prefs.edit().putString("server", url).apply();
-                openServer(url);
-            } else {
-                remoteLabel.setText("Введите корректный адрес http:// или https://");
-            }
-        });
-        root.addView(connect);
-        setContentView(root);
-        handler.removeCallbacks(statusRefresh);
-        handler.post(statusRefresh);
+        web=null; android.widget.ScrollView scroll=new android.widget.ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(Color.rgb(10,15,24));
+        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(28),dp(20),dp(28),dp(28));
+        scroll.addView(root,new android.widget.ScrollView.LayoutParams(-1,-2));
+        LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=new TextView(this); title.setText("Lampac"); title.setTextColor(Color.WHITE); title.setTextSize(30); title.setTypeface(null,android.graphics.Typeface.BOLD);
+        top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button exit=new Button(this); exit.setText("Выйти"); exit.setAllCaps(false); exit.setTextColor(Color.rgb(255,190,190));
+        exit.setBackground(shape(Color.rgb(55,30,38),Color.rgb(110,57,68))); exit.setOnClickListener(v->finish()); top.addView(exit,new LinearLayout.LayoutParams(-2,dp(46))); root.addView(top);
+        TextView subtitle=new TextView(this); subtitle.setText("Медиасервер прямо на проекторе"); subtitle.setTextColor(Color.rgb(164,178,196)); subtitle.setTextSize(15); subtitle.setPadding(0,dp(2),0,dp(18)); root.addView(subtitle);
+        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(18),dp(14),dp(18),dp(14)); card.setBackground(shape(Color.rgb(22,32,46),Color.rgb(49,68,87)));
+        TextView label=new TextView(this); label.setText("СОСТОЯНИЕ СЕРВЕРА"); label.setTextColor(Color.rgb(135,157,180)); label.setTextSize(11); label.setLetterSpacing(0.08f); card.addView(label);
+        status=new TextView(this); status.setTextColor(Color.rgb(111,245,211)); status.setTextSize(16); status.setPadding(0,dp(6),0,0); status.setText(prefs.getString("runtime_status","Lampac ещё не установлен")); card.addView(status);
+        LinearLayout.LayoutParams cp=fullWidth();cp.bottomMargin=dp(18);root.addView(card,cp);
+        TextView local=new TextView(this);local.setText("ЛОКАЛЬНЫЙ СЕРВЕР");local.setTextColor(Color.rgb(135,157,180));local.setTextSize(12);local.setLetterSpacing(0.08f);local.setPadding(0,0,0,dp(10));root.addView(local);
+        root.addView(actionButton("Установить и запустить Lampac",true,()->startRuntime(LampacRuntimeService.ACTION_INSTALL_START)),fullWidth());addGap(root,8);
+        root.addView(actionButton("Запустить установленный сервер",false,()->startRuntime(LampacRuntimeService.ACTION_START)),fullWidth());addGap(root,8);
+        root.addView(actionButton("Остановить сервер",false,()->{Intent i=new Intent(this,LampacRuntimeService.class).setAction(LampacRuntimeService.ACTION_STOP);if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);}),fullWidth());addGap(root,8);
+        root.addView(actionButton("Открыть Lampac  ·  127.0.0.1:9118",false,()->openServer(LOCAL_SERVER)),fullWidth());
+        TextView remote=new TextView(this);remote.setText("ДРУГОЙ СЕРВЕР В СЕТИ");remote.setTextColor(Color.rgb(135,157,180));remote.setTextSize(12);remote.setLetterSpacing(0.08f);remote.setPadding(0,dp(22),0,dp(8));root.addView(remote);
+        address=new EditText(this);address.setSingleLine(true);address.setTextSize(16);address.setTextColor(Color.WHITE);address.setHintTextColor(Color.rgb(130,145,162));address.setHint("http://192.168.1.20:9118");address.setPadding(dp(14),dp(10),dp(14),dp(10));address.setBackground(shape(Color.rgb(22,32,46),Color.rgb(57,76,96)));address.setText(prefs.getString("server",""));
+        LinearLayout.LayoutParams ap=fullWidth();ap.height=dp(54);root.addView(address,ap);addGap(root,8);
+        TextView hint=new TextView(this);hint.setText("Укажите адрес сервера с http:// или https://");hint.setTextColor(Color.rgb(144,158,176));hint.setTextSize(13);root.addView(hint);addGap(root,8);
+        root.addView(actionButton("Подключиться",false,()->{String url=normalize(address.getText().toString().trim());if(url!=null){prefs.edit().putString("server",url).apply();openServer(url);}else{hint.setText("Проверьте адрес: http:// или https:// без пробелов");hint.setTextColor(Color.rgb(255,150,150));}}),fullWidth());
+        setContentView(scroll);handler.removeCallbacks(statusRefresh);handler.post(statusRefresh);
     }
 
     private void startRuntime(String action) {
