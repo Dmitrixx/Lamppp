@@ -10,8 +10,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.WindowManager;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -23,6 +23,31 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
     private static final String LOCAL_SERVER = "http://127.0.0.1:9118";
+    private static final String TV_NAV_SCRIPT =
+            "(function(){"
+            + "if(window.__lampacTvNavInstalled)return;window.__lampacTvNavInstalled=true;"
+            + "var style=document.createElement('style');"
+            + "style.textContent=':focus{outline:3px solid #6ff5d3!important;outline-offset:3px!important;}"
+            + "button:focus,a:focus,[role=button]:focus{box-shadow:0 0 0 3px rgba(111,245,211,.28)!important;}';"
+            + "document.documentElement.appendChild(style);"
+            + "function items(){return Array.prototype.slice.call(document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[tabindex]:not([tabindex=\"-1\"])'))"
+            + ".filter(function(el){var r=el.getBoundingClientRect(),s=getComputedStyle(el);return !el.disabled&&s.visibility!=='hidden'&&s.display!=='none'&&r.width>0&&r.height>0;});}"
+            + "function editable(el){return el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable);}"
+            + "function move(dir){var list=items(),cur=document.activeElement;if(!list.length)return;"
+            + "if(list.indexOf(cur)<0){list[0].focus();list[0].scrollIntoView({block:'nearest',inline:'nearest'});return;}"
+            + "var a=cur.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,best=null,bestScore=Infinity;"
+            + "list.forEach(function(el){if(el===cur)return;var r=el.getBoundingClientRect(),dx=r.left+r.width/2-ax,dy=r.top+r.height/2-ay;"
+            + "var primary=dir==='ArrowRight'?dx:dir==='ArrowLeft'?-dx:dir==='ArrowDown'?dy:-dy;"
+            + "if(primary<=2)return;var secondary=dir==='ArrowLeft'||dir==='ArrowRight'?Math.abs(dy):Math.abs(dx);"
+            + "var score=primary*1000+secondary*4;if(score<bestScore){bestScore=score;best=el;}});"
+            + "if(!best){var i=list.indexOf(cur);best=list[(i+(dir==='ArrowLeft'||dir==='ArrowUp'?-1:1)+list.length)%list.length];}"
+            + "best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'});}"
+            + "document.addEventListener('keydown',function(e){var k=e.key,el=document.activeElement;"
+            + "if(k.indexOf('Arrow')===0){if(editable(el))return;e.preventDefault();e.stopPropagation();move(k);return;}"
+            + "if(k==='Enter'&&!editable(el)&&el&&el!==document.body){e.preventDefault();e.stopPropagation();if(typeof el.click==='function')el.click();}},true);"
+            + "setTimeout(function(){if(!document.activeElement||document.activeElement===document.body){var l=items();if(l.length)l[0].focus();}},500);"
+            + "})();";
+
     private WebView web;
     private EditText address;
     private TextView status;
@@ -53,19 +78,27 @@ public class MainActivity extends Activity {
     private Button actionButton(String label, boolean primary, Runnable action) {
         Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(16);
         b.setTextColor(primary?Color.rgb(8,25,27):Color.WHITE); b.setPadding(dp(18),dp(12),dp(18),dp(12)); b.setMinHeight(dp(54));
+        b.setFocusable(true);
         b.setBackground(shape(primary?Color.rgb(111,245,211):Color.rgb(31,43,58),primary?Color.TRANSPARENT:Color.rgb(57,76,96)));
+        b.setOnFocusChangeListener((v, focused) -> {
+            b.setBackground(shape(focused?Color.rgb(111,245,211):(primary?Color.rgb(111,245,211):Color.rgb(31,43,58)),
+                    focused?Color.WHITE:(primary?Color.TRANSPARENT:Color.rgb(57,76,96))));
+            b.setTextColor(focused||primary?Color.rgb(8,25,27):Color.WHITE);
+            if (focused) b.post(() -> b.requestRectangleOnScreen(new android.graphics.Rect(0,0,b.getWidth(),b.getHeight()), true));
+        });
         b.setOnClickListener(v->action.run()); return b;
     }
     private LinearLayout.LayoutParams fullWidth(){return new LinearLayout.LayoutParams(-1,-2);}
     private void addGap(LinearLayout parent,int h){View v=new View(this);parent.addView(v,new LinearLayout.LayoutParams(1,dp(h)));}
     private void showSetup() {
-        web=null; android.widget.ScrollView scroll=new android.widget.ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(Color.rgb(10,15,24));
+        web=null; android.widget.ScrollView scroll=new android.widget.ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(Color.rgb(10,15,24)); scroll.setFocusable(false);
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(28),dp(20),dp(28),dp(28));
         scroll.addView(root,new android.widget.ScrollView.LayoutParams(-1,-2));
         LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this); title.setText("Lampac"); title.setTextColor(Color.WHITE); title.setTextSize(30); title.setTypeface(null,android.graphics.Typeface.BOLD);
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button exit=new Button(this); exit.setText("Выйти"); exit.setAllCaps(false); exit.setTextColor(Color.rgb(255,190,190));
+        exit.setFocusable(false); exit.setFocusableInTouchMode(false);
         exit.setBackground(shape(Color.rgb(55,30,38),Color.rgb(110,57,68))); exit.setOnClickListener(v->finish()); top.addView(exit,new LinearLayout.LayoutParams(-2,dp(46))); root.addView(top);
         TextView subtitle=new TextView(this); subtitle.setText("Медиасервер прямо на проекторе"); subtitle.setTextColor(Color.rgb(164,178,196)); subtitle.setTextSize(15); subtitle.setPadding(0,dp(2),0,dp(18)); root.addView(subtitle);
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(18),dp(14),dp(18),dp(14)); card.setBackground(shape(Color.rgb(22,32,46),Color.rgb(49,68,87)));
@@ -83,6 +116,7 @@ public class MainActivity extends Activity {
         TextView hint=new TextView(this);hint.setText("Укажите адрес сервера с http:// или https://");hint.setTextColor(Color.rgb(144,158,176));hint.setTextSize(13);root.addView(hint);addGap(root,8);
         root.addView(actionButton("Подключиться",false,()->{String url=normalize(address.getText().toString().trim());if(url!=null){prefs.edit().putString("server",url).apply();openServer(url);}else{hint.setText("Проверьте адрес: http:// или https:// без пробелов");hint.setTextColor(Color.rgb(255,150,150));}}),fullWidth());
         setContentView(scroll);handler.removeCallbacks(statusRefresh);handler.post(statusRefresh);
+        scroll.post(() -> { View first=root.getChildAt(0); for(int i=0;i<root.getChildCount();i++){View child=root.getChildAt(i);if(child.isFocusable()&&child.getVisibility()==View.VISIBLE){child.requestFocus();break;}} });
     }
 
     private void startRuntime(String action) {
@@ -103,6 +137,8 @@ public class MainActivity extends Activity {
     private void openServer(String base) {
         handler.removeCallbacks(statusRefresh);
         web = new WebView(this);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -110,7 +146,13 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setSupportZoom(false);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript(TV_NAV_SCRIPT, null);
+                view.requestFocus(View.FOCUS_DOWN);
+            }
+        });
         web.setWebChromeClient(new WebChromeClient());
         android.widget.FrameLayout browser = new android.widget.FrameLayout(this);
         browser.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -119,6 +161,8 @@ public class MainActivity extends Activity {
         exit.setAllCaps(false);
         exit.setTextColor(Color.WHITE);
         exit.setTextSize(14);
+        exit.setFocusable(false);
+        exit.setFocusableInTouchMode(false);
         exit.setBackground(shape(Color.rgb(55, 30, 38), Color.rgb(110, 57, 68)));
         exit.setOnClickListener(v -> finish());
         android.widget.FrameLayout.LayoutParams exitParams = new android.widget.FrameLayout.LayoutParams(
@@ -126,6 +170,7 @@ public class MainActivity extends Activity {
         exitParams.setMargins(0, dp(10), dp(10), 0);
         browser.addView(exit, exitParams);
         setContentView(browser);
+        web.requestFocus(View.FOCUS_DOWN);
         web.loadUrl(base + "/");
     }
 
