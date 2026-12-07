@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.haku.lampac'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'dev.haku.lampac'
+        minSdk 23
+        targetSdk 28
+        versionCode 1
+        versionName '1.0.0'
+    }
+}
