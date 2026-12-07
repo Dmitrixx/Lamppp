@@ -298,7 +298,7 @@ public final class LampacRuntimeService extends Service {
                 ZipEntry entry = entries.nextElement();
                 if (++count > 120000) throw new IOException("Слишком много файлов в архиве Lampac.");
                 String name = entry.getName();
-                if (name.startsWith("/") || name.indexOf('\\\\') >= 0 || name.indexOf('\u0000') >= 0) throw new IOException("Архив Lampac содержит недопустимый путь.");
+                if (name.startsWith("/") || name.indexOf((char) 92) >= 0 || name.indexOf((char) 0) >= 0) throw new IOException("Архив Lampac содержит недопустимый путь.");
                 for (String segment : name.split("/")) if (segment.equals("..") || segment.equals(".")) throw new IOException("Архив Lampac содержит traversal-путь.");
                 if (name.endsWith("/Core.dll") || name.equals("Core.dll")) core = true;
                 if (name.endsWith("/Shared.dll") || name.equals("Shared.dll")) shared = true;
