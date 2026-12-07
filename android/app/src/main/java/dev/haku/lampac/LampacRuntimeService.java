@@ -188,6 +188,16 @@ public final class LampacRuntimeService extends Service {
     }
 
     private void startServer(ProotLauncher launcher) throws Exception {
+        // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
+        // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
+        String disableGst = "set -e; cfg=$(find /opt/lampac -type f -name init.conf -print -quit); test -n $cfg; "
+                + "if ! grep -q GStreamer $cfg; then "
+                + "if grep -Eq '\\x22SkipModules\\x22[[:space:]]*:[[:space:]]*\\[[[:space:]]*\\]' $cfg; then "
+                + "sed -i -E 's/\\x22SkipModules\\x22[[:space:]]*:[[:space:]]*\\[[[:space:]]*\\]/\\x22SkipModules\\x22:[\\x22GStreamer\\x22]/' $cfg; "
+                + "else sed -i -E 's/\\x22SkipModules\\x22([[:space:]]*:[[:space:]]*\\[)/\\x22SkipModules\\x22:[\\x22GStreamer\\x22,/' $cfg; fi; fi; "
+                + "grep -q GStreamer $cfg";
+        int gstConfigCode = runAsRoot(launcher, disableGst);
+        if (gstConfigCode != 0) throw new IOException("Не удалось отключить несовместимый модуль GStreamer (код " + gstConfigCode + ").");
         String command = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
                 + "test -n \"$core\"; cd \"$(dirname \"$core\")\"; "
                 + "export DOTNET_ROOT=/opt/dotnet DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0 "
