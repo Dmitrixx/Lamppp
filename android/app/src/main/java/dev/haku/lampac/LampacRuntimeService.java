@@ -104,7 +104,7 @@ public final class LampacRuntimeService extends Service {
         File rootfs = host.rootfsDir;
         if (new File(rootfs, "opt/dotnet/dotnet").isFile() && containsCoreDll(new File(rootfs, "opt/lampac"))) {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
-            updateLampacIfNeeded(host, launcher, true);
+            tryUpdateLampac(host, launcher, true);
             installTorrServerPatch(host, launcher);
             startServer(launcher);
             return;
@@ -167,9 +167,18 @@ public final class LampacRuntimeService extends Service {
             throw new IOException("Lampac ещё не установлен. Нажмите «Установить и запустить».");
         }
         ProotLauncher launcher = new ProotLauncher(host);
-        updateLampacIfNeeded(host, launcher, false);
+        tryUpdateLampac(host, launcher, false);
         installTorrServerPatch(host, launcher);
         startServer(launcher);
+    }
+
+    private void tryUpdateLampac(ProjectorProotHost host, ProotLauncher launcher, boolean force) {
+        if (!force && !getSharedPreferences("lampac_haku", MODE_PRIVATE).getBoolean("auto_update", true)) return;
+        try { updateLampacIfNeeded(host, launcher, force); }
+        catch (Exception error) {
+            Log.w(TAG, "Lampac update failed; keeping installed version", error);
+            publish("Обновление не удалось; запускаем установленный Lampac: " + safe(error.getMessage()));
+        }
     }
 
     private void updateLampacIfNeeded(ProjectorProotHost host, ProotLauncher launcher, boolean force) throws Exception {
