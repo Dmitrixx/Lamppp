@@ -12,3 +12,7 @@ Lampac NextGen — отдельный проект `lampac-nextgen/lampac`, ли
 - This is a multi-license project. The upstream `LICENSE` maps `src/proot/` to GPL-2.0-or-later, `src/pr-cli/` to GPL-3.0-or-later, and the Android engine and build scripts to MIT. Vendor components retain their own licences.
 - The build creates separate ARM64 and ARMv7 executables. PRoot and pr-cli are separate native programs; the Android engine is linked as an Android library.
 - Full upstream licence texts and vendor notices are retained in the pinned submodule. Review the corresponding GPL source-offer and notice obligations before distributing APKs.
+
+## Bundled Lampac module compatibility source
+
+`android/app/src/main/assets/lampac-patches/TorrServer/ModInit.cs` is a modified compatibility copy of the Lampac NextGen TorrServer module source. It selects TorrServer binaries using the actual .NET process architecture and includes Android ARMv7 handling. It is distributed under AGPL-3.0-or-later; the full license text is included at `android/app/src/main/assets/lampac-patches/LICENSE-AGPL-3.0`. Lampac NextGen and this derived module source remain separate third-party works.
