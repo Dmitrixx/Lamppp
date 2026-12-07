@@ -1,0 +1,16 @@
+services:
+  lampac:
+    image: ghcr.io/lampac-nextgen/lampac:latest
+    container_name: lampac-haku
+    ports:
+      - "9118:9118"
+    shm_size: 1gb
+    restart: unless-stopped
+    volumes:
+      - ./data/config:/lampac/config
+      - ./data/database:/lampac/database
+      - ./data/cache:/lampac/cache
+      - ./data/mods:/lampac/mods
+      - ./data/plugins:/lampac/plugins/override
+    environment:
+      - TZ=${TZ:-Europe/Kyiv}
