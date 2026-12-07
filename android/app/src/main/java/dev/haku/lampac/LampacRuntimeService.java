@@ -45,8 +45,10 @@ public final class LampacRuntimeService extends Service {
     private static final String TAG = "LampacHAKU";
     private static final String CHANNEL = "lampac-runtime";
     private static final int NOTIFICATION_ID = 9118;
-    private static final String LAMPAC_VERSION = "1.90.2";
+    private static final String LAMPAC_VERSION = "1.93.0";
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
+    private static final String LAMPAC_SHA256 = "6da05b72581db4653a3cff0c8237e9b67d66f10e45550e62c42315c1df1f1c28";
+    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.0/lampac-nextgen.zip";
     private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final String DOTNET_VERSION = "10.0.15";
     private static final String DOTNET_ARM32_SHA512 = "487a707e8e16080424e239fb8eeabccaa9d91a520197322d28de8d1dc15ed21edcce2de15f77ee8fa776e27f14708afdc5fa2dfabc75cef459872197de60a589";
@@ -198,7 +200,9 @@ public final class LampacRuntimeService extends Service {
         } finally { if (connection != null) connection.disconnect(); }
         getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putLong("lampac_update_check", now).apply();
         String latest = release.optString("tag_name", "").replaceFirst("^[vV]", "");
-        if (latest.isEmpty() || compareVersions(latest, LAMPAC_VERSION) <= 0) {
+        String installed = getSharedPreferences("lampac_haku", MODE_PRIVATE).getString("lampac_version", LAMPAC_VERSION);
+        if (!latest.matches("^[0-9]+(\\\\.[0-9]+){1,3}$")) { publish("Не удалось распознать версию Lampac; оставлена текущая версия."); return; }
+        if (latest.isEmpty() || compareVersions(latest, installed) <= 0) {
             publish("Lampac актуален • " + (latest.isEmpty() ? LAMPAC_VERSION : latest));
             return;
         }
@@ -247,7 +251,7 @@ public final class LampacRuntimeService extends Service {
     }
 
     private int leadingNumber(String value) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\\\d+)").matcher(value);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+)").matcher(value);
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
 
