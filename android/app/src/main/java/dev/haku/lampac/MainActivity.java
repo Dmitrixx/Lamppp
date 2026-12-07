@@ -42,9 +42,10 @@ public class MainActivity extends Activity {
             + "var score=primary*1000+secondary*4;if(score<bestScore){bestScore=score;best=el;}});"
             + "if(!best){var i=list.indexOf(cur);best=list[(i+(dir==='ArrowLeft'||dir==='ArrowUp'?-1:1)+list.length)%list.length];}"
             + "best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'});}"
-            + "document.addEventListener('keydown',function(e){var k=e.key,el=document.activeElement;"
-            + "if(k.indexOf('Arrow')===0){if(editable(el))return;e.preventDefault();e.stopPropagation();move(k);return;}"
-            + "if(k==='Enter'&&!editable(el)&&el&&el!==document.body){e.preventDefault();e.stopPropagation();if(typeof el.click==='function')el.click();}},true);"
+            + "window.__lampacTvHandleKey=function(k){var el=document.activeElement;"
+            + "if(k.indexOf('Arrow')===0){if(editable(el))return false;move(k);return true;}"
+            + "if((k==='Enter'||k===' ')&&!editable(el)&&el&&el!==document.body){if(typeof el.click==='function')el.click();return true;}return false;};"
+            + "document.addEventListener('keydown',function(e){if(window.__lampacTvHandleKey(e.key)){e.preventDefault();e.stopPropagation();}},true);"
             + "setTimeout(function(){if(!document.activeElement||document.activeElement===document.body){var l=items();if(l.length)l[0].focus();}},500);"
             + "})();";
 
@@ -97,9 +98,7 @@ public class MainActivity extends Activity {
         LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this); title.setText("Lampac"); title.setTextColor(Color.WHITE); title.setTextSize(30); title.setTypeface(null,android.graphics.Typeface.BOLD);
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button exit=new Button(this); exit.setText("Выйти"); exit.setAllCaps(false); exit.setTextColor(Color.rgb(255,190,190));
-        exit.setFocusable(false); exit.setFocusableInTouchMode(false);
-        exit.setBackground(shape(Color.rgb(55,30,38),Color.rgb(110,57,68))); exit.setOnClickListener(v->finish()); top.addView(exit,new LinearLayout.LayoutParams(-2,dp(46))); root.addView(top);
+        root.addView(top);
         TextView subtitle=new TextView(this); subtitle.setText("Медиасервер прямо на проекторе"); subtitle.setTextColor(Color.rgb(164,178,196)); subtitle.setTextSize(15); subtitle.setPadding(0,dp(2),0,dp(18)); root.addView(subtitle);
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(18),dp(14),dp(18),dp(14)); card.setBackground(shape(Color.rgb(22,32,46),Color.rgb(49,68,87)));
         TextView label=new TextView(this); label.setText("СОСТОЯНИЕ СЕРВЕРА"); label.setTextColor(Color.rgb(135,157,180)); label.setTextSize(11); label.setLetterSpacing(0.08f); card.addView(label);
@@ -156,19 +155,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         android.widget.FrameLayout browser = new android.widget.FrameLayout(this);
         browser.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        Button exit = new Button(this);
-        exit.setText("Выйти");
-        exit.setAllCaps(false);
-        exit.setTextColor(Color.WHITE);
-        exit.setTextSize(14);
-        exit.setFocusable(false);
-        exit.setFocusableInTouchMode(false);
-        exit.setBackground(shape(Color.rgb(55, 30, 38), Color.rgb(110, 57, 68)));
-        exit.setOnClickListener(v -> finish());
-        android.widget.FrameLayout.LayoutParams exitParams = new android.widget.FrameLayout.LayoutParams(
-                dp(104), dp(48), Gravity.TOP | Gravity.RIGHT);
-        exitParams.setMargins(0, dp(10), dp(10), 0);
-        browser.addView(exit, exitParams);
+        // Full-screen WebView: no overlay controls; navigation is handled by the remote.
         setContentView(browser);
         web.requestFocus(View.FOCUS_DOWN);
         web.loadUrl(base + "/");
@@ -176,8 +163,28 @@ public class MainActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_UP) {
+            if (web != null) {
+                web.destroy();
+                web = null;
+            }
             showSetup();
             return true;
+        }
+        if (web != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+            String key = null;
+            switch (event.getKeyCode()) {
+                case KeyEvent.KEYCODE_DPAD_UP: key = "ArrowUp"; break;
+                case KeyEvent.KEYCODE_DPAD_DOWN: key = "ArrowDown"; break;
+                case KeyEvent.KEYCODE_DPAD_LEFT: key = "ArrowLeft"; break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: key = "ArrowRight"; break;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER: key = "Enter"; break;
+                default: break;
+            }
+            if (key != null) {
+                web.evaluateJavascript("window.__lampacTvHandleKey && window.__lampacTvHandleKey('" + key + "')", null);
+                return true;
+            }
         }
         return super.dispatchKeyEvent(event);
     }
