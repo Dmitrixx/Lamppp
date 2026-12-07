@@ -256,6 +256,7 @@ public final class LampacRuntimeService extends Service {
                         int n;
                         while ((n = in.read(buf)) >= 0) {
                             if (n == 0) continue;
+                            if (stopping.get()) throw new IOException("Загрузка остановлена пользователем.");
                             total += n;
                             if (total > maxBytes) throw new IOException("Архив превышает допустимый размер.");
                             digest.update(buf, 0, n);
@@ -270,6 +271,7 @@ public final class LampacRuntimeService extends Service {
             }
             String actual = hex(digest.digest());
             if (!actual.equalsIgnoreCase(expected)) throw new IOException("Контрольная сумма загруженного файла не совпадает.");
+            if (target.exists() && !target.delete()) throw new IOException("Не удалось заменить предыдущий архив.");
             if (!part.renameTo(target)) throw new IOException("Не удалось сохранить загруженный архив.");
             return target;
         } catch (Exception error) {
@@ -296,6 +298,8 @@ public final class LampacRuntimeService extends Service {
                 ZipEntry entry = entries.nextElement();
                 if (++count > 120000) throw new IOException("Слишком много файлов в архиве Lampac.");
                 String name = entry.getName();
+                if (name.startsWith("/") || name.indexOf('\\\\') >= 0 || name.indexOf('\u0000') >= 0) throw new IOException("Архив Lampac содержит недопустимый путь.");
+                for (String segment : name.split("/")) if (segment.equals("..") || segment.equals(".")) throw new IOException("Архив Lampac содержит traversal-путь.");
                 if (name.endsWith("/Core.dll") || name.equals("Core.dll")) core = true;
                 if (name.endsWith("/Shared.dll") || name.equals("Shared.dll")) shared = true;
                 if (!entry.isDirectory()) {
@@ -355,6 +359,7 @@ public final class LampacRuntimeService extends Service {
             serverSession = null;
         }
         publish("Lampac остановлен");
+        worker.shutdownNow();
         stopForeground(true);
         stopSelf();
     }
