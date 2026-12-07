@@ -98,3 +98,5 @@ jobs:
           if-no-files-found: error
 
 # Trigger signed APK build after release signing secrets were configured.
+
+# Rebuild after Android 9 release lint adjustment.
