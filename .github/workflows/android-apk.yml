@@ -4,6 +4,10 @@ on:
     paths:
       - 'android/**'
       - 'third_party/oonid-pr'
+      - 'tools/build-proot-*.sh'
+      - 'tools/fix-arm32-elf-tls.py'
+      - 'tools/patch-proot-*.py'
+      - 'tools/proot-arm32-loader.ld'
       - '.gitmodules'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
@@ -11,7 +15,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,9 +24,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 cmake;3.22.1 ndk;27.2.12479018'
+      - name: Install native build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential make python3 binutils file curl unzip
+      - name: Configure Android NDK
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Build PRoot ARM64 runtime
+        run: bash tools/build-proot-arm64.sh
+      - name: Build and verify PRoot ARMv7 runtime
+        run: bash tools/build-proot-arm32.sh
+      - name: Verify packaged native ABIs
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a armeabi-v7a; do
+            dir="third_party/oonid-pr/android/proot-engine/src/main/jniLibs/$abi"
+            test -s "$dir/libpr-cli.so"
+            test -s "$dir/libproot.so"
+            test -s "$dir/libproot-loader.so"
+            file "$dir"/*.so
+          done
       - name: Set up Gradle
         uses: gradle/gradle-build-action@v3
         with:
