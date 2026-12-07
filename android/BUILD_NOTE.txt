@@ -2,3 +2,9 @@ This is an experimental WebView prototype, not an official Lampac/Lampa APK.
 Target device: HAKU K3 Ultra Max (Android 9, API 28, 32-bit ARM userspace).
 Known risk: installed Android System WebView is version 66.0.3359.158.
 Compatibility, remote-control behavior, playback and performance are NOT yet verified on device.
+
+Native runtime build notes (projector branch)
+- The Android app packages PRoot for arm64-v8a and armeabi-v7a.
+- CI installs Rust targets aarch64-linux-android and armv7-linux-androideabi before building pr-cli.
+- The native PRoot binaries are built from the pinned third_party/oonid-pr submodule; generated JNI libraries are build outputs, not committed binaries.
+- The app's Android process ABI selects the matching native runtime at install time.
