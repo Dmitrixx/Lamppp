@@ -144,7 +144,7 @@ public final class LampacRuntimeService extends Service {
         String install = "set -e; rm -rf /opt/lampac; mkdir -p /opt/lampac; unzip -q /tmp/lampac-nextgen.zip -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
                 + "server_dir=$(dirname \"$core\"); test -f \"$server_dir/Shared.dll\"; "
-                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]}}' > \"$server_dir/init.conf\"; "
+                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]},\"chromium\":{\"enable\":false},\"gst\":{\"enable\":false},\"TorrServer\":{\"releases\":\"MatriX.152\",\"rdb\":false,\"defaultPasswd\":\"ts\",\"tsport\":9085}}' > \"$server_dir/init.conf\"; "
                 + "rm -f /tmp/lampac-nextgen.zip; test -x /opt/dotnet/dotnet";
         int installCode = runAsRoot(launcher, install);
         lampac.delete();
