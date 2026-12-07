@@ -96,3 +96,5 @@ jobs:
           name: haku-lampac-signed-release-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+# Trigger signed APK build after release signing secrets were configured.
