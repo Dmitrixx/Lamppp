@@ -24,17 +24,21 @@ internal static class AladinNative
         string line = $"[ALADIN-DIAG] {DateTime.UtcNow:O} {message}";
         try
         {
-            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aladin-diagnostics.log");
+            // Use the guest's fixed /tmp path. Path.GetTempPath() may honor a
+            // host-injected TMPDIR that is not mounted inside the PRoot guest.
+            const string path = "/tmp/aladin-diagnostics.log";
             lock (_diagnosticLock)
             {
                 var info = new System.IO.FileInfo(path);
-                if (message.StartsWith("NATIVE_INIT ", StringComparison.Ordinal) ||
-                    (info.Exists && info.Length > 512 * 1024))
+                if (info.Exists && info.Length > 512 * 1024)
                     System.IO.File.WriteAllText(path, string.Empty);
                 System.IO.File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            try { Console.WriteLine(line + " file-write-error=" + ex.GetType().Name); } catch { }
+        }
         try { Console.WriteLine(line); } catch { }
     }
     static readonly object _diagnosticLock = new();
