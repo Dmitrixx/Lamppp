@@ -75,7 +75,7 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             },
             nativeProxy = "",
             httpRetries = 3,
-            resolveTimeout = 8,
+            resolveTimeout = 45, // Covers bounded page retries plus the BNSI request.
             urlTtl = 7200,
             wsReconnectAttempts = 3,
             wsMaxSessions = 12,
