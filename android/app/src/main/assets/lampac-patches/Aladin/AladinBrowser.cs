@@ -152,7 +152,7 @@ internal sealed class AladinBrowser
 
         headers["sec-ch-ua"] = SecChUa;
         headers["sec-ch-ua-mobile"] = "?0";
-        headers["sec-ch-ua-platform"] = "\"macOS\"";
+        headers["sec-ch-ua-platform"] = "\"Windows\"";
 
         switch (kind)
         {
