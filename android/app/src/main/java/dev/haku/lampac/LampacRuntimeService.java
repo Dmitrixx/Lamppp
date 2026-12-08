@@ -291,9 +291,11 @@ public final class LampacRuntimeService extends Service {
         }
         String command = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
                 + "test -n \"$core\"; server_dir=$(dirname \"$core\"); "
-                + "mkdir -p \"$server_dir/module/TorrServer\"; "
-                + "cp /tmp/torrserver-ModInit.cs \"$server_dir/module/TorrServer/ModInit.cs\"; "
-                + "rm -f /tmp/torrserver-ModInit.cs; test -s \"$server_dir/module/TorrServer/ModInit.cs\"";
+                + "if [ -d \"$server_dir/Modules/TorrServer\" ]; then module_dir=\"$server_dir/Modules/TorrServer\"; "
+                + "elif [ -d \"$server_dir/module/TorrServer\" ]; then module_dir=\"$server_dir/module/TorrServer\"; "
+                + "else mkdir -p \"$server_dir/module/TorrServer\"; module_dir=\"$server_dir/module/TorrServer\"; fi; "
+                + "cp /tmp/torrserver-ModInit.cs \"$module_dir/ModInit.cs\"; "
+                + "rm -f /tmp/torrserver-ModInit.cs; test -s \"$module_dir/ModInit.cs\"";
         int code;
         try { code = runAsRoot(launcher, command); }
         finally { staged.delete(); }
