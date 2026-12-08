@@ -124,6 +124,21 @@ final class LampacConfigStore {
     }
 
 
+    boolean isModuleEnabled(String name) throws IOException, JSONException {
+        for (Entry entry : list(false)) if (entry.name.equals(name)) return entry.enabled;
+        return false;
+    }
+
+    String readRootPassword() throws IOException {
+        File passwordFile = new File(initFile.getParentFile(), "passwd");
+        if (!passwordFile.isFile() || passwordFile.length() < 8 || passwordFile.length() > 4096)
+            throw new IOException("Файл пароля Lampac не найден или имеет неверный размер.");
+        byte[] bytes = readBytes(passwordFile);
+        String value = new String(bytes, StandardCharsets.UTF_8).replaceAll("[\\r\\n\\t ]+", "").trim();
+        if (value.length() < 8) throw new IOException("Пароль Lampac пуст или повреждён.");
+        return value;
+    }
+
     JSONObject getModuleConfig(String name) throws IOException, JSONException {
         JSONObject value = read().optJSONObject(name);
         return value == null ? new JSONObject() : new JSONObject(value.toString());
