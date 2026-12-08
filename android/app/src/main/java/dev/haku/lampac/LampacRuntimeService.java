@@ -52,6 +52,7 @@ public final class LampacRuntimeService extends Service {
     private static final String ALADIN_CURL_VERSION = "2.3.2";
     private static final String ALADIN_CURL_URL = "https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.arm-linux-gnueabihf.tar.gz";
     private static final String ALADIN_CURL_SHA256 = "1cc6b1a140cbcfdf96ab8d889be5b9780fe5871853b6142f9f30e9f589d6eb32";
+    private static final String ALADIN_SHIM_SHA256 = "8bd5cbf01105115d95fba7fe73af56f20e72e481bcddb6e77b6b5a353213e9c1";
     private static final long MAX_ALADIN_CURL_ARCHIVE = 32L * 1024L * 1024L;
     private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final String DOTNET_VERSION = "10.0.15";
@@ -353,6 +354,9 @@ public final class LampacRuntimeService extends Service {
                     byte[] decodedShim = android.util.Base64.decode(encodedShim, android.util.Base64.DEFAULT);
                     if (decodedShim.length < 512 || decodedShim.length > 64 * 1024)
                         throw new IOException("Некорректный размер ARMHF Aladin shim.");
+                    String shimHash = hex(MessageDigest.getInstance("SHA-256").digest(decodedShim));
+                    if (!ALADIN_SHIM_SHA256.equals(shimHash))
+                        throw new IOException("Контрольная сумма ARMHF Aladin shim не совпала.");
                     try (FileOutputStream shimOutput = new FileOutputStream(shim, false)) {
                         shimOutput.write(decodedShim);
                         shimOutput.flush();
