@@ -123,6 +123,43 @@ final class LampacConfigStore {
         write(root);
     }
 
+
+    JSONObject getModuleConfig(String name) throws IOException, JSONException {
+        JSONObject value = read().optJSONObject(name);
+        return value == null ? new JSONObject() : new JSONObject(value.toString());
+    }
+
+    JSONObject getModuleTemplate(String name) throws IOException, JSONException {
+        File directory = findModuleDirectory(modulesDir, name, 0);
+        if (directory == null) return new JSONObject();
+        File example = new File(directory, "init.merge.example.json");
+        if (!example.isFile()) return new JSONObject();
+        JSONObject root = new JSONObject(new String(readBytes(example), StandardCharsets.UTF_8));
+        JSONObject module = root.optJSONObject(name);
+        return module == null ? new JSONObject() : module;
+    }
+
+    void saveModuleConfig(String name, JSONObject module) throws IOException, JSONException {
+        if (name == null || !name.matches("[A-Za-z0-9_.-]{1,80}"))
+            throw new IllegalArgumentException("Недопустимое имя модуля.");
+        JSONObject root = read();
+        root.put(name, module);
+        write(root);
+    }
+
+    private static File findModuleDirectory(File dir, String name, int depth) {
+        if (dir == null || depth > 7) return null;
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File file : files) {
+            if (!file.isDirectory()) continue;
+            if (name.equals(file.getName()) && new File(file, "manifest.json").isFile()) return file;
+            File found = findModuleDirectory(file, name, depth + 1);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     int getPort(String section, String field, int fallback) throws IOException, JSONException {
         JSONObject obj=read().optJSONObject(section);
         return obj==null?fallback:obj.optInt(field,fallback);
