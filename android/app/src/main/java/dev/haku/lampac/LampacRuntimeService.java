@@ -61,6 +61,7 @@ public final class LampacRuntimeService extends Service {
     private final AtomicBoolean stopping = new AtomicBoolean(false);
     private volatile ProotLauncher.Session serverSession;
     private volatile boolean operationRunning;
+    private android.os.PowerManager.WakeLock cpuWakeLock;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -74,7 +75,8 @@ public final class LampacRuntimeService extends Service {
             return START_NOT_STICKY;
         }
         startForeground(NOTIFICATION_ID, notification("Подготовка встроенного Lampac…"));
-        if (operationRunning) return START_NOT_STICKY;
+        acquireCpuWakeLock();
+        if (operationRunning) return START_STICKY;
         operationRunning = true;
         stopping.set(false);
         worker.execute(() -> {
@@ -87,12 +89,13 @@ public final class LampacRuntimeService extends Service {
             } finally {
                 operationRunning = false;
                 if (serverSession == null) {
+                    releaseCpuWakeLock();
                     stopForeground(true);
                     stopSelf();
                 }
             }
         });
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private void installAndStart() throws Exception {
@@ -106,6 +109,7 @@ public final class LampacRuntimeService extends Service {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
             tryUpdateLampac(host, launcher, true);
             installTorrServerPatch(host, launcher);
+            applyTorrServer4kProfile(host);
             startServer(launcher);
             return;
         }
@@ -155,6 +159,7 @@ public final class LampacRuntimeService extends Service {
         lampac.delete();
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
         installTorrServerPatch(host, launcher);
+        applyTorrServer4kProfile(host);
         publish("Lampac установлен. Запускаем локальный сервер…");
         startServer(launcher);
     }
@@ -169,6 +174,7 @@ public final class LampacRuntimeService extends Service {
         ProotLauncher launcher = new ProotLauncher(host);
         tryUpdateLampac(host, launcher, false);
         installTorrServerPatch(host, launcher);
+        applyTorrServer4kProfile(host);
         startServer(launcher);
     }
 
@@ -295,6 +301,96 @@ public final class LampacRuntimeService extends Service {
         publish("Подготовлен выбор совместимой сборки TorrServer по архитектуре .NET-процесса.");
     }
 
+
+    /**
+     * One-time balanced 4K profile for the projector's 32-bit Android runtime.
+     * Only stock Lampac defaults are changed; custom TorrServer settings are preserved.
+     */
+    private void applyTorrServer4kProfile(ProjectorProotHost host) throws Exception {
+        android.content.SharedPreferences prefs = getSharedPreferences("lampac_haku", MODE_PRIVATE);
+        if (prefs.getBoolean("torr_4k_profile_applied", false)) return;
+
+        File core = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
+        if (core == null) return;
+        File serverDir = core.getParentFile();
+        File dataDir = new File(serverDir, "data/ts");
+        if (!dataDir.isDirectory() && !dataDir.mkdirs()) {
+            throw new IOException("Не удалось создать каталог настроек TorrServer.");
+        }
+        File settings = new File(dataDir, "settings.json");
+        if (!settings.isFile()) {
+            File template = new File(serverDir, "module/TorrServer/settings.json");
+            if (!template.isFile()) template = new File(serverDir, "Modules/TorrServer/settings.json");
+            if (template.isFile()) copyFile(template, settings);
+        }
+        if (!settings.isFile()) return;
+
+        JSONObject root = new JSONObject(new String(
+                java.nio.file.Files.readAllBytes(settings.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8));
+        JSONObject bt = root.optJSONObject("BitTorr");
+        if (bt == null) return;
+
+        long cacheSize = bt.optLong("CacheSize", 100663296L);
+        int readAhead = bt.optInt("ReaderReadAHead", 83);
+        int preload = bt.optInt("PreloadCache", 0);
+        boolean stockDefaults = (cacheSize == 100663296L || cacheSize == 67108864L)
+                && (readAhead == 83 || readAhead == 95)
+                && (preload == 0 || preload == 50)
+                && !bt.optBoolean("UseDisk", false);
+        if (!stockDefaults) {
+            prefs.edit().putBoolean("torr_4k_profile_applied", true).apply();
+            publish("Сохранены пользовательские настройки TorrServer; профиль 4K не применялся.");
+            return;
+        }
+
+        bt.put("CacheSize", 134217728L);
+        bt.put("ReaderReadAHead", 95);
+        bt.put("PreloadCache", 50);
+        bt.put("UseDisk", false);
+        bt.put("ResponsiveMode", true);
+        root.put("BitTorr", bt);
+
+        File temp = new File(settings.getAbsolutePath() + ".tmp");
+        try (FileOutputStream output = new FileOutputStream(temp, false)) {
+            output.write(root.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.flush();
+            output.getFD().sync();
+        }
+        if (settings.exists() && !settings.delete()) {
+            temp.delete();
+            throw new IOException("Не удалось заменить настройки TorrServer.");
+        }
+        if (!temp.renameTo(settings)) {
+            temp.delete();
+            throw new IOException("Не удалось сохранить профиль TorrServer.");
+        }
+        prefs.edit().putBoolean("torr_4k_profile_applied", true).apply();
+        publish("Профиль TorrServer для 4K применён • кэш 128 МБ, предварительная загрузка 50%.");
+    }
+
+    private synchronized void acquireCpuWakeLock() {
+        try {
+            android.os.PowerManager manager = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (manager == null) return;
+            if (cpuWakeLock == null) {
+                cpuWakeLock = manager.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                        "LampacHAKU:Runtime");
+                cpuWakeLock.setReferenceCounted(false);
+            }
+            if (!cpuWakeLock.isHeld()) cpuWakeLock.acquire();
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to acquire CPU wake lock", error);
+        }
+    }
+
+    private synchronized void releaseCpuWakeLock() {
+        try {
+            if (cpuWakeLock != null && cpuWakeLock.isHeld()) cpuWakeLock.release();
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to release CPU wake lock", error);
+        }
+    }
 
     private void applyAladinProxyCompatibilityPatch(ProotLauncher launcher) throws Exception {
         // Keep large Aladin CDN headers out of the /proxy URL. This is the
@@ -540,6 +636,7 @@ public final class LampacRuntimeService extends Service {
         }
         publish("Lampac остановлен");
         worker.shutdownNow();
+        releaseCpuWakeLock();
         stopForeground(true);
         stopSelf();
     }
@@ -631,6 +728,7 @@ public final class LampacRuntimeService extends Service {
         ProotLauncher.Session session = serverSession;
         if (session != null) session.close();
         worker.shutdownNow();
+        releaseCpuWakeLock();
         super.onDestroy();
     }
 }
