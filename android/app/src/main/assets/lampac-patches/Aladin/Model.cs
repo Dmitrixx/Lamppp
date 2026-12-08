@@ -80,12 +80,6 @@ public class FileData
     public string removeTime { get; set; }
 }
 
-public class Track
-{
-    public string label { get; set; }
-    public string src { get; set; }
-}
-
 public class HlsSource
 {
     public string label { get; set; }
