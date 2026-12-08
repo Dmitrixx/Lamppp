@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
                 addButton("Установить и запустить Lampac",true,()->startRuntime(LampacRuntimeService.ACTION_INSTALL_START));
                 addButton("Запустить установленный сервер",false,()->startRuntime(LampacRuntimeService.ACTION_START));
                 addButton("Остановить сервер",false,()->stopRuntime());
-                addButton("Открыть Lampa",true,()->openServer(LOCAL_SERVER));
+                addButton("Открыть Lampa APK",true,()->openLampaApp());
                 content.addView(text("Локальный адрес: 127.0.0.1:9118",13,Color.rgb(164,178,196),false));
                 gap(content,18); content.addView(text("ПОДКЛЮЧЕНИЕ К ДРУГОМУ СЕРВЕРУ",12,Color.rgb(135,157,180),true)); gap(content,8);
                 address=new EditText(this); address.setSingleLine(true); address.setTextColor(Color.WHITE); address.setHintTextColor(Color.GRAY);
@@ -279,6 +279,37 @@ public class MainActivity extends Activity {
         if(value.isEmpty()||(!value.startsWith("http://")&&!value.startsWith("https://"))||value.contains(" "))return null;
         while(value.endsWith("/"))value=value.substring(0,value.length()-1);return value;
     }
+    private static final String LAMPA_PACKAGE = "top.rootu.lampa";
+    private static final String LAMPA_APK_URL = "https://github.com/lampa-app/LAMPA/releases/latest/download/app-lite-release.apk";
+
+    private void openLampaApp() {
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(LAMPA_PACKAGE);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                Toast.makeText(this, "Открываем установленную Lampa APK. Сервер Lampac продолжает работать.", Toast.LENGTH_LONG).show();
+                return;
+            }
+        } catch (Exception error) {
+            Toast.makeText(this, "Не удалось запустить Lampa APK: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Приложение Lampa не установлено")
+                .setMessage("Установите официальный APK Lampa. После установки кнопка будет открывать отдельное приложение, а не Media Station X. Пока можно открыть веб-версию.")
+                .setNegativeButton("Веб-версия", (dialog, which) -> openServer(LOCAL_SERVER))
+                .setNeutralButton("Позже", null)
+                .setPositiveButton("Скачать APK", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(LAMPA_APK_URL)));
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Не удалось открыть страницу загрузки APK.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
     private void openServer(String base) {
         handler.removeCallbacks(statusRefresh);
         web=new WebView(this);web.setFocusable(true);web.setFocusableInTouchMode(true);
