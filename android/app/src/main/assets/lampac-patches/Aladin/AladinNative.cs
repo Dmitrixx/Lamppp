@@ -60,11 +60,18 @@ internal static class AladinNative
         int episode,
         string preferHost = null)
     {
+        Serilog.Log.Information(
+            "Aladin native resolve started: profile {Profile}, TLS available {Available}, translation {Translation}, season {Season}, episode {Episode}",
+            CurlClient.Profile, CurlClient.IsAvailable, translation, season, episode);
+
         string cacheKey = $"{init.token}|{kinopoiskId}|{imdbId}|{tokenMovie}|{translation}|{season}|{episode}|{preferHost}";
 
         if (_resolved.TryGetValue(cacheKey, out var cached) &&
             DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(Math.Max(60, init.urlTtl)))
         {
+            Serilog.Log.Information(
+                "Aladin native resolve cache hit: translation {Translation}, season {Season}, episode {Episode}",
+                translation, season, episode);
             return cached.Stream;
         }
 
@@ -74,8 +81,11 @@ internal static class AladinNative
             {
                 return ResolveSync(init, kinopoiskId, imdbId, tokenMovie, translation, season, episode, preferHost);
             }
-            catch
+            catch (Exception ex)
             {
+                Serilog.Log.Error(ex,
+                    "Aladin native resolve worker failed: translation {Translation}, season {Season}, episode {Episode}",
+                    translation, season, episode);
                 return null;
             }
         }));
@@ -93,10 +103,16 @@ internal static class AladinNative
         }
         catch (TimeoutException)
         {
+            Serilog.Log.Warning(
+                "Aladin native resolve timed out after {TimeoutSeconds}s: translation {Translation}, season {Season}, episode {Episode}",
+                init.resolveTimeout, translation, season, episode);
             return null;
         }
-        catch
+        catch (Exception ex)
         {
+            Serilog.Log.Error(ex,
+                "Aladin native resolve failed: translation {Translation}, season {Season}, episode {Episode}",
+                translation, season, episode);
             return null;
         }
         finally
@@ -148,7 +164,13 @@ internal static class AladinNative
 
             for (int attempt = 0; attempt < Math.Max(1, init.httpRetries); attempt++)
             {
+                Serilog.Log.Information(
+                    "Aladin native request: GET player page, host {Host}, attempt {Attempt}/{Attempts}, TLS profile {Profile}",
+                    new Uri(host).Host, attempt + 1, Math.Max(1, init.httpRetries), CurlClient.Profile);
                 var page = browser.Get(playerUrl, AladinRequestKind.Page, init.referer);
+                Serilog.Log.Information(
+                    "Aladin native response: GET player page, host {Host}, HTTP {Status}",
+                    new Uri(host).Host, page.Status);
                 if (page.Status == 200 && !string.IsNullOrEmpty(page.Body))
                 {
                     html = page.Body;
@@ -162,11 +184,21 @@ internal static class AladinNative
             }
 
             if (string.IsNullOrEmpty(viewporti))
+            {
+                Serilog.Log.Warning(
+                    "Aladin native player page did not contain viewport token: host {Host}, HTTP page retries exhausted",
+                    new Uri(host).Host);
                 continue;
+            }
 
             string actId = ActIdFor(fileList, translation, season, episode);
             if (string.IsNullOrEmpty(actId))
+            {
+                Serilog.Log.Warning(
+                    "Aladin native could not select episode file: host {Host}, translation {Translation}, season {Season}, episode {Episode}",
+                    new Uri(host).Host, translation, season, episode);
                 continue;
+            }
 
             string borth = AladinBorth.Compute(viewporti, init.fingerprintHash);
             if (string.IsNullOrEmpty(borth))
@@ -183,6 +215,10 @@ internal static class AladinNative
                 .Append("&subtitle=")
                 .ToString();
 
+            Serilog.Log.Information(
+                "Aladin native request: POST BNSI, host {Host}, act {ActId}, translation {Translation}, season {Season}, episode {Episode}",
+                new Uri(host).Host, actId, translation, season, episode);
+
             var bnsi = browser.Send(
                 "POST",
                 $"{host}/bnsi/movies/{actId}",
@@ -193,6 +229,10 @@ internal static class AladinNative
                 timeoutMilliseconds: 15000,
                 edgeHash: null,
                 borth: borth);
+
+            Serilog.Log.Information(
+                "Aladin native response: POST BNSI, host {Host}, HTTP {Status}",
+                new Uri(host).Host, bnsi.Status);
 
             if (bnsi.Status != 200)
             {
@@ -218,7 +258,12 @@ internal static class AladinNative
 
             var (voices, defaultLabel) = CollectVoices(payload["hlsSource"] as JArray);
             if (voices.Count == 0)
+            {
+                Serilog.Log.Warning(
+                    "Aladin native BNSI returned HTTP 200 but no playable HLS voices: host {Host}, act {ActId}",
+                    new Uri(host).Host, actId);
                 continue;
+            }
 
             var stream = new NativeStream
             {
@@ -249,10 +294,16 @@ internal static class AladinNative
             }
 
             Register(stream, init);
+            Serilog.Log.Information(
+                "Aladin native stream resolved: host {Host}, act {ActId}, voices {VoiceCount}, translation {Translation}, season {Season}, episode {Episode}",
+                new Uri(host).Host, actId, voices.Count, translation, season, episode);
             return stream;
             }
-            catch
+            catch (Exception ex)
             {
+                Serilog.Log.Warning(ex,
+                    "Aladin native host attempt failed: host {Host}, translation {Translation}, season {Season}, episode {Episode}",
+                    new Uri(host).Host, translation, season, episode);
                 // A host that timed out or answered with a broken page must not
                 // abort the walk: the next mirror usually has a warm copy.
             }
