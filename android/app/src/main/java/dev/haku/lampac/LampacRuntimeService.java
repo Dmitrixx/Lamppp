@@ -407,6 +407,35 @@ public final class LampacRuntimeService extends Service {
     }
 
     private void startServer(ProotLauncher launcher) throws Exception {
+        int consecutiveFailures = 0;
+        while (!stopping.get()) {
+            long attemptStarted = android.os.SystemClock.elapsedRealtime();
+            try {
+                startServerOnce(launcher);
+                if (stopping.get()) return;
+                throw new IOException("Процесс Lampac завершился без команды остановки.");
+            } catch (Exception error) {
+                if (stopping.get()) return;
+                long lived = android.os.SystemClock.elapsedRealtime() - attemptStarted;
+                if (lived >= 5L * 60L * 1000L) consecutiveFailures = 0;
+                consecutiveFailures++;
+                if (consecutiveFailures > 10) throw error;
+                long delayMs = Math.min(60000L, 2000L << Math.min(consecutiveFailures - 1, 5));
+                long delaySeconds = Math.max(1L, delayMs / 1000L);
+                publish("Lampac завершился: " + safe(error.getMessage())
+                        + ". Автоперезапуск через " + delaySeconds + " сек. (попытка " + consecutiveFailures + "/10)");
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    if (stopping.get()) return;
+                    throw new IOException("Ожидание перезапуска Lampac прервано.", interrupted);
+                }
+            }
+        }
+    }
+
+    private void startServerOnce(ProotLauncher launcher) throws Exception {
         applyAladinProxyCompatibilityPatch(launcher);
         // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
         // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
