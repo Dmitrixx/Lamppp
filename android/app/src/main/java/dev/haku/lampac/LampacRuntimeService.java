@@ -555,7 +555,7 @@ public final class LampacRuntimeService extends Service {
 
     private void appendServerLog(String chunk) {
         if (chunk == null || chunk.isEmpty()) return;
-        String cleaned = redactLogSecrets(chunk).replace("\u001B[", "");
+        String cleaned = redactLogSecrets(chunk).replaceAll("\\u001B\\[[0-?]*[ -/]*[@-~]", "");
         byte[] bytes = cleaned.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         synchronized (logLock) {
             try {
