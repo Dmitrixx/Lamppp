@@ -55,9 +55,6 @@ jobs:
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon --max-workers=2
       - name: Restore release signing key
         id: signing
         env:
@@ -85,11 +82,6 @@ jobs:
           LAMPAC_SIGNING_KEY_ALIAS: ${{ secrets.LAMPAC_KEY_ALIAS }}
           LAMPAC_SIGNING_KEY_PASSWORD: ${{ secrets.LAMPAC_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: haku-lampac-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.ready == 'true'
         with:
