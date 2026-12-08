@@ -31,9 +31,11 @@ final class LampacConfigStore {
         File core = find(lampac, "Core.dll");
         if (core == null) throw new IOException("Lampac не установлен.");
         initFile = new File(core.getParentFile(), "init.conf");
-        File moduleRoot = new File(lampac, "Modules");
-        if (!moduleRoot.isDirectory()) moduleRoot = findDirectory(lampac, "Modules");
-        if (moduleRoot == null || !moduleRoot.isDirectory()) throw new IOException("Не найдена папка Modules Lampac.");
+        File moduleRoot = new File(lampac, "module");
+        if (!moduleRoot.isDirectory()) moduleRoot = new File(lampac, "Modules");
+        if (!moduleRoot.isDirectory()) moduleRoot = findDirectory(lampac, "module");
+        if (moduleRoot == null || !moduleRoot.isDirectory()) moduleRoot = findDirectory(lampac, "Modules");
+        if (moduleRoot == null || !moduleRoot.isDirectory()) throw new IOException("Не найдена папка модулей Lampac.");
         modulesDir = moduleRoot;
     }
 
