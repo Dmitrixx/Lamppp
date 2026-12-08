@@ -176,7 +176,10 @@ internal static class AladinNative
                 .Append("token=").Append(Uri.EscapeDataString(init.token ?? ""))
                 .Append("&av1=true")
                 .Append("&autoplay=0")
-                .Append("&audio=")
+                // The player sends the selected voice ID as audio=<translation>.
+                // Sending an empty value can make the balancer reject an otherwise
+                // valid episode/voice combination.
+                .Append("&audio=").Append(translation > 0 ? translation.ToString() : "66")
                 .Append("&subtitle=")
                 .ToString();
 
@@ -193,6 +196,10 @@ internal static class AladinNative
 
             if (bnsi.Status != 200)
             {
+                Serilog.Log.Warning(
+                    "Aladin native BNSI returned HTTP {Status} for {Host}, act {ActId}, translation {Translation}, season {Season}, episode {Episode}",
+                    bnsi.Status, host, actId, translation, season, episode);
+
                 if (translation == 0 && season == 0 && episode == 0)
                     MarkDead(host, TimeSpan.FromMinutes(10));
 
