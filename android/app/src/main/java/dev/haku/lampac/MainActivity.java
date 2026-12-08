@@ -617,8 +617,10 @@ public class MainActivity extends Activity {
         if(status!=null)status.setText("Передаём команду встроенному серверу…");
     }
     private void stopRuntime() {
+        // STOP is a short control command; it must not start a new foreground-service
+        // obligation on Android 8+ just to tear the runtime down.
         Intent i=new Intent(this,LampacRuntimeService.class).setAction(LampacRuntimeService.ACTION_STOP);
-        if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
+        startService(i);
     }
     private void probeServer() {
         if(status!=null)status.setText("Проверяем 127.0.0.1:9118…");
