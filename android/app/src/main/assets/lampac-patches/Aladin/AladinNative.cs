@@ -17,6 +17,25 @@ namespace Aladin;
 /// </summary>
 internal static class AladinNative
 {
+    // Persist diagnostics separately: PTY output is not reliable for request-time events.
+    public static void Diagnostic(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        string line = $"[ALADIN-DIAG] {DateTime.UtcNow:O} {message}";
+        try
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aladin-diagnostics.log");
+            lock (_diagnosticLock)
+            {
+                var info = new System.IO.FileInfo(path);
+                if (info.Exists && info.Length > 512 * 1024) System.IO.File.WriteAllText(path, string.Empty);
+                System.IO.File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8);
+            }
+        }
+        catch { }
+        try { Console.WriteLine(line); } catch { }
+    }
+    static readonly object _diagnosticLock = new();
     static readonly ConcurrentDictionary<string, NativeStream> _live = new();
     static readonly ConcurrentDictionary<string, DateTime> _deadHosts = new();
     static readonly ConcurrentDictionary<string, Task<NativeStream>> _inflight = new();
@@ -60,7 +79,7 @@ internal static class AladinNative
         int episode,
         string preferHost = null)
     {
-        Console.WriteLine($"[ALADIN-DIAG] NATIVE_START profile={CurlClient.Profile} tls={CurlClient.IsAvailable} translation={translation} season={season} episode={episode}");
+        Diagnostic($"NATIVE_START profile={CurlClient.Profile} tls={CurlClient.IsAvailable} translation={translation} season={season} episode={episode}");
         Serilog.Log.Information(
             "Aladin native resolve started: profile {Profile}, TLS available {Available}, translation {Translation}, season {Season}, episode {Episode}",
             CurlClient.Profile, CurlClient.IsAvailable, translation, season, episode);
@@ -168,9 +187,9 @@ internal static class AladinNative
                 Serilog.Log.Information(
                     "Aladin native request: GET player page, host {Host}, attempt {Attempt}/{Attempts}, TLS profile {Profile}",
                     new Uri(host).Host, attempt + 1, Math.Max(1, init.httpRetries), CurlClient.Profile);
-                Console.WriteLine($"[ALADIN-DIAG] PLAYER_GET host={new Uri(host).Host} attempt={attempt + 1}");
+                Diagnostic($"PLAYER_GET host={new Uri(host).Host} attempt={attempt + 1}");
                 var page = browser.Get(playerUrl, AladinRequestKind.Page, init.referer);
-                Console.WriteLine($"[ALADIN-DIAG] PLAYER_HTTP status={page.Status} host={new Uri(host).Host}");
+                Diagnostic($"PLAYER_HTTP status={page.Status} host={new Uri(host).Host}");
                 Serilog.Log.Information(
                     "Aladin native response: GET player page, host {Host}, HTTP {Status}",
                     new Uri(host).Host, page.Status);
@@ -218,7 +237,7 @@ internal static class AladinNative
                 .Append("&subtitle=")
                 .ToString();
 
-            Console.WriteLine($"[ALADIN-DIAG] BNSI_POST host={new Uri(host).Host} act={actId} translation={translation} season={season} episode={episode}");
+            Diagnostic($"BNSI_POST host={new Uri(host).Host} act={actId} translation={translation} season={season} episode={episode}");
             Serilog.Log.Information(
                 "Aladin native request: POST BNSI, host {Host}, act {ActId}, translation {Translation}, season {Season}, episode {Episode}",
                 new Uri(host).Host, actId, translation, season, episode);
@@ -234,7 +253,7 @@ internal static class AladinNative
                 edgeHash: null,
                 borth: borth);
 
-            Console.WriteLine($"[ALADIN-DIAG] BNSI_HTTP status={bnsi.Status} host={new Uri(host).Host}");
+            Diagnostic($"BNSI_HTTP status={bnsi.Status} host={new Uri(host).Host}");
             Serilog.Log.Information(
                 "Aladin native response: POST BNSI, host {Host}, HTTP {Status}",
                 new Uri(host).Host, bnsi.Status);
@@ -314,7 +333,7 @@ internal static class AladinNative
             }
         }
 
-        Console.WriteLine($"[ALADIN-DIAG] NATIVE_NO_STREAM translation={translation} season={season} episode={episode}");
+        Diagnostic($"NATIVE_NO_STREAM translation={translation} season={season} episode={episode}");
         return null;
     }
 
