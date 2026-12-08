@@ -1,6 +1,7 @@
 package dev.haku.lampac;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -130,14 +131,12 @@ public class MainActivity extends Activity {
                 content.addView(text("При запуске сервера приложение проверяет официальный релиз Lampac NextGen. Если доступна новая версия, она загружается с проверкой SHA-256 и устанавливается с сохранением init.conf. Для ручной проверки сервер будет перезапущен.",13,Color.rgb(164,178,196),false));
                 break;
             case 2:
-                heading("Источники","Управление каталогами и провайдерами Lampac");
-                addButton("Открыть каталог источников Lampac",true,()->openServer(LOCAL_SERVER));
-                content.addView(text("Выбор и настройка источников выполняются в интерфейсе самого Lampac. Здесь открывается локальный сервер без выхода во внешний браузер.",14,Color.rgb(164,178,196),false));
+                heading("Источники","Включение и отключение установленных видеопровайдеров Lampac");
+                renderConfigEntries(true);
                 break;
             case 3:
-                heading("Модули","Каталог и доступность модулей медиасервера");
-                addButton("Открыть управление модулями Lampac",true,()->openServer(LOCAL_SERVER));
-                content.addView(text("Список модулей и их настройки загружаются из установленного Lampac. Отдельное включение и отключение модулей из Android-панели ещё не подключено.",14,Color.rgb(164,178,196),false));
+                heading("Модули","Управление загрузкой установленных модулей Lampac");
+                renderConfigEntries(false);
                 break;
             case 4:
                 heading("Диагностика","Проверка локального HTTP-сервера и состояния приложения");
@@ -154,10 +153,109 @@ public class MainActivity extends Activity {
                 Switch updates=new Switch(this); updates.setText("Автоматически обновлять Lampac при запуске сервера"); updates.setTextColor(Color.WHITE); updates.setTextSize(15); updates.setChecked(prefs.getBoolean("auto_update",true)); updates.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_update",on).apply()); content.addView(updates); gap(content,14);
                 Switch auto=new Switch(this); auto.setText("Запускать сервер при открытии приложения"); auto.setTextColor(Color.WHITE); auto.setTextSize(15);
                 auto.setChecked(prefs.getBoolean("auto_start",false)); auto.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_start",on).apply()); content.addView(auto);
-                content.addView(text("Автообновление проверяет официальный релиз при каждом запуске сервера, но не прерывает активный просмотр. Автозапуск сохраняет настройку; запуск при старте Android пока не включён.",13,Color.rgb(164,178,196),false));
+                gap(content,16);
+                content.addView(text("ПАРАМЕТРЫ СЕРВЕРА LAMPAC",12,Color.rgb(135,157,180),true));
+                addButton("Порт HTTP-сервера: 9118",false,()->editServerPort("listen","port",9118));
+                addButton("Порт TorrServer: 9085",false,()->editServerPort("TorrServer","tsport",9085));
+                content.addView(text("Изменение параметров сервера и переключателей модулей записывается в init.conf. Для применения потребуется перезапуск Lampac; текущий просмотр при этом остановится.",13,Color.rgb(164,178,196),false));
                 break;
         }
     }
+
+    private void renderConfigEntries(boolean sources) {
+        try {
+            LampacConfigStore store = new LampacConfigStore(this);
+            java.util.List<LampacConfigStore.Entry> entries = store.list(sources);
+            if (entries.isEmpty()) {
+                content.addView(text("Установленные элементы не найдены. Сначала установите и запустите Lampac.",15,Color.rgb(164,178,196),false));
+                return;
+            }
+            String previous = "";
+            for (LampacConfigStore.Entry entry : entries) {
+                if (!entry.category.equals(previous)) {
+                    previous = entry.category;
+                    gap(content,10);
+                    content.addView(text(categoryTitle(previous),13,Color.rgb(111,245,211),true));
+                    gap(content,4);
+                }
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12),dp(5),dp(12),dp(5));
+                row.setBackground(shape(PANEL,Color.rgb(49,68,87)));
+                TextView name = text(entry.name,15,Color.WHITE,true);
+                row.addView(name,new LinearLayout.LayoutParams(0,dp(48),1));
+                Switch toggle = new Switch(this);
+                toggle.setText(entry.enabled ? "Вкл." : "Выкл.");
+                toggle.setTextColor(Color.rgb(164,178,196));
+                toggle.setChecked(entry.enabled);
+                toggle.setOnCheckedChangeListener((v,on)->{
+                    try {
+                        store.setEnabled(entry.name,sources,on);
+                        toggle.setText(on ? "Вкл." : "Выкл.");
+                        prefs.edit().putBoolean("config_restart_pending",true).apply();
+                        if(status!=null) status.setText("Конфигурация изменена • нужен перезапуск Lampac");
+                    } catch(Exception error) {
+                        toggle.setOnCheckedChangeListener(null);
+                        toggle.setChecked(!on);
+                        Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                    }
+                });
+                row.addView(toggle);
+                LinearLayout.LayoutParams rp=lp(-1,-2);rp.bottomMargin=dp(5);content.addView(row,rp);
+            }
+            gap(content,14);
+            addButton("Применить изменения • перезапустить Lampac",true,()->confirmRestartForConfig());
+            content.addView(text("Настройки сохраняются сразу в init.conf. Перезапуск нужен, чтобы Lampac перечитал список модулей и источников.",13,Color.rgb(164,178,196),false));
+        } catch(Exception error) {
+            content.addView(text("Не удалось прочитать конфигурацию Lampac: "+error.getMessage(),14,Color.rgb(255,170,120),false));
+            addButton("Открыть Lampa",false,()->openServer(LOCAL_SERVER));
+        }
+    }
+
+    private String categoryTitle(String category) {
+        if(category.equals("OnlineRUS"))return "РОССИЙСКИЕ ИСТОЧНИКИ";
+        if(category.equals("OnlineENG"))return "АНГЛОЯЗЫЧНЫЕ ИСТОЧНИКИ";
+        if(category.equals("OnlinePaid"))return "ПЛАТНЫЕ ИСТОЧНИКИ";
+        if(category.equals("OnlineGEO"))return "РЕГИОНАЛЬНЫЕ ИСТОЧНИКИ";
+        if(category.equals("OnlineAnime"))return "АНИМЕ";
+        return category.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private void confirmRestartForConfig() {
+        new AlertDialog.Builder(this)
+                .setTitle("Перезапустить Lampac?")
+                .setMessage("Текущий просмотр остановится. Сервер перечитает init.conf и запустится с новыми настройками.")
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Перезапустить",(dialog,which)->{
+                    prefs.edit().putBoolean("config_restart_pending",false).apply();
+                    stopRuntime();
+                    handler.postDelayed(()->startRuntime(LampacRuntimeService.ACTION_START),1800);
+                    showDashboard(selectedSection);
+                }).show();
+    }
+
+    private void editServerPort(String section,String field,int defaultValue) {
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(String.valueOf(defaultValue));
+        new AlertDialog.Builder(this).setTitle("Порт "+(field.equals("port")?"HTTP":"TorrServer"))
+                .setView(input).setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить",(dialog,which)->{
+                    try {
+                        int value=Integer.parseInt(input.getText().toString().trim());
+                        if(value<1024||value>65535)throw new IllegalArgumentException("Допустим порт от 1024 до 65535.");
+                        LampacConfigStore store=new LampacConfigStore(this);
+                        store.setPort(section,field,value);
+                        prefs.edit().putBoolean("config_restart_pending",true).apply();
+                        Toast.makeText(this,"Сохранено. Для применения перезапустите Lampac.",Toast.LENGTH_LONG).show();
+                    } catch(Exception error) {
+                        Toast.makeText(this,"Ошибка: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
     private void startRuntime(String action) {
         Intent i=new Intent(this,LampacRuntimeService.class).setAction(action);
         if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
