@@ -205,6 +205,10 @@ public class MainActivity extends Activity {
                         Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
                     }
                 });
+                Button configure = button("Параметры",false,()->editModuleConfig(entry.name));
+                configure.setTextSize(12);
+                configure.setMinHeight(dp(42));
+                row.addView(configure);
                 row.addView(toggle);
                 LinearLayout.LayoutParams rp=lp(-1,-2);rp.bottomMargin=dp(5);content.addView(row,rp);
             }
@@ -215,6 +219,124 @@ public class MainActivity extends Activity {
             content.addView(text("Не удалось прочитать конфигурацию Lampac: "+error.getMessage(),14,Color.rgb(255,170,120),false));
             addButton("Открыть Lampa",false,()->openServer(LOCAL_SERVER));
         }
+    }
+
+
+    private void editModuleConfig(String moduleName) {
+        final LampacConfigStore store;
+        final org.json.JSONObject current;
+        final org.json.JSONObject template;
+        try {
+            store = new LampacConfigStore(this);
+            current = store.getModuleConfig(moduleName);
+            template = store.getModuleTemplate(moduleName);
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось открыть настройки: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+        java.util.Iterator<String> currentKeys = current.keys();
+        while(currentKeys.hasNext()) keys.add(currentKeys.next());
+        java.util.Iterator<String> templateKeys = template.keys();
+        while(templateKeys.hasNext()) keys.add(templateKeys.next());
+
+        if(keys.isEmpty()) {
+            Toast.makeText(this,"Для этого модуля нет отдельной схемы параметров. Используйте общий редактор init.conf.",Toast.LENGTH_LONG).show();
+            editRawConfig();
+            return;
+        }
+
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        java.util.LinkedHashMap<String,EditText> textFields = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<String,Switch> boolFields = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<String,Object> samples = new java.util.LinkedHashMap<>();
+        java.util.HashSet<String> secretFields = new java.util.HashSet<>();
+
+        fields.addView(text("Параметры читаются из init.merge.example.json и текущего init.conf. Пароли и токены не показываются повторно: пустое поле сохраняет прежнее значение.",12,Color.rgb(164,178,196),false));
+        gap(fields,10);
+
+        for(String key : keys) {
+            Object sample = current.has(key) ? current.opt(key) : template.opt(key);
+            if(sample == org.json.JSONObject.NULL) sample = "";
+            samples.put(key,sample);
+            boolean secret = key.matches("(?i).*(pass(word)?|pwd|token|secret|cookie|authorization|api.?key|private.?key).*");
+            if(secret) secretFields.add(key);
+
+            fields.addView(text(key,13,Color.rgb(111,245,211),true));
+            if(sample instanceof Boolean) {
+                Switch toggle = new Switch(this);
+                toggle.setText((Boolean)sample ? "Включено" : "Выключено");
+                toggle.setTextColor(Color.WHITE);
+                toggle.setChecked((Boolean)sample);
+                toggle.setOnCheckedChangeListener((v,on)->toggle.setText(on ? "Включено" : "Выключено"));
+                boolFields.put(key,toggle);
+                fields.addView(toggle);
+            } else {
+                EditText input = new EditText(this);
+                input.setTextColor(Color.WHITE);
+                input.setHintTextColor(Color.GRAY);
+                input.setTextSize(14);
+                input.setSingleLine(!(sample instanceof org.json.JSONObject) && !(sample instanceof org.json.JSONArray));
+                input.setPadding(dp(10),dp(7),dp(10),dp(7));
+                input.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+                if(sample instanceof org.json.JSONObject || sample instanceof org.json.JSONArray) {
+                    input.setMinLines(3);
+                    input.setGravity(Gravity.TOP|Gravity.START);
+                    input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    input.setTypeface(android.graphics.Typeface.MONOSPACE);
+                    input.setText(sample.toString());
+                } else if(secret) {
+                    input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                    input.setHint(current.has(key) ? "Сохранено • пустое поле оставит значение" : "Необязательно • введите значение");
+                } else {
+                    if(sample instanceof Number) input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                    else input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    if(sample != null) input.setText(String.valueOf(sample));
+                    else input.setHint("Введите значение");
+                }
+                textFields.put(key,input);
+                fields.addView(input,new LinearLayout.LayoutParams(-1,-2));
+            }
+            gap(fields,8);
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(fields);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Настройки • "+moduleName)
+                .setView(scroll)
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить",null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                org.json.JSONObject updated = new org.json.JSONObject(current.toString());
+                for(java.util.Map.Entry<String,Switch> item : boolFields.entrySet())
+                    updated.put(item.getKey(),item.getValue().isChecked());
+                for(java.util.Map.Entry<String,EditText> item : textFields.entrySet()) {
+                    String key=item.getKey();
+                    String value=item.getValue().getText().toString().trim();
+                    Object sample=samples.get(key);
+                    if(secretFields.contains(key) && value.isEmpty()) continue;
+                    if(sample instanceof org.json.JSONObject) updated.put(key,new org.json.JSONObject(value));
+                    else if(sample instanceof org.json.JSONArray) updated.put(key,new org.json.JSONArray(value));
+                    else if(sample instanceof Integer || sample instanceof Long) updated.put(key,Long.parseLong(value));
+                    else if(sample instanceof Number) updated.put(key,Double.parseDouble(value));
+                    else updated.put(key,value);
+                }
+                store.saveModuleConfig(moduleName,updated);
+                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                Toast.makeText(this,"Настройки "+moduleName+" сохранены. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+            } catch(Exception error) {
+                Toast.makeText(this,"Не сохранено: проверьте значения. "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
     }
 
     private String categoryTitle(String category) {
