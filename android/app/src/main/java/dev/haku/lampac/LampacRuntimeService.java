@@ -362,6 +362,7 @@ public final class LampacRuntimeService extends Service {
                 int count = activeSession.read(buffer, 0, buffer.length);
                 if (count > 0) {
                     String line = new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8);
+                    appendServerLog(line);
                     Log.i(TAG, safe(line));
                 } else {
                     Thread.sleep(100);
@@ -549,9 +550,41 @@ public final class LampacRuntimeService extends Service {
         updateNotification(safe);
     }
 
+    private final Object logLock = new Object();
+    private static final long MAX_SERVER_LOG_BYTES = 1024L * 1024L;
+
+    private void appendServerLog(String chunk) {
+        if (chunk == null || chunk.isEmpty()) return;
+        String cleaned = redactLogSecrets(chunk).replace("\u001B[", "");
+        byte[] bytes = cleaned.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        synchronized (logLock) {
+            try {
+                File log = new File(getFilesDir(), "lampac.log");
+                if (log.exists() && log.length() + bytes.length > MAX_SERVER_LOG_BYTES) {
+                    File backup = new File(getFilesDir(), "lampac.log.1");
+                    if (backup.exists()) backup.delete();
+                    if (!log.renameTo(backup)) log.delete();
+                }
+                try (FileOutputStream output = new FileOutputStream(log, true)) {
+                    output.write(bytes);
+                    output.flush();
+                }
+            } catch (IOException error) {
+                Log.w(TAG, "Unable to write Lampac server log", error);
+            }
+        }
+    }
+
+    private String redactLogSecrets(String value) {
+        String result = value.replaceAll("(?i)([?&](?:token(?:_[a-z0-9]+)?|uid|api[_-]?key|password|passwd|secret|cookie|authorization)=)[^&#\\s]+", "$1[СКРЫТО]");
+        result = result.replaceAll("(?im)^((?:authorization|cookie|set-cookie|x-api-key)\\s*[:=]\\s*).+$", "$1[СКРЫТО]");
+        result = result.replaceAll("(?i)(\"(?:token(?:_[a-z0-9]+)?|uid|api[_-]?key|password|passwd|secret|cookie|authorization)\"\\s*:\\s*\")[^\"]*", "$1[СКРЫТО]");
+        return result;
+    }
+
     private String safe(String value) {
         if (value == null || value.trim().isEmpty()) return "Неизвестная ошибка";
-        return sanitize(value).replaceAll("(?i)(api[_-]?key|token|password|passwd|secret)\\s*[:=]\\s*[^\\s,;]+", "$1=[скрыто]").trim();
+        return redactLogSecrets(sanitize(value)).replaceAll("(?i)(api[_-]?key|token(?:_[a-z0-9]+)?|uid|password|passwd|secret|cookie|authorization)\\s*[:=]\\s*[^\\s,;]+", "$1=[скрыто]").trim();
     }
 
     private String sanitize(String value) {
