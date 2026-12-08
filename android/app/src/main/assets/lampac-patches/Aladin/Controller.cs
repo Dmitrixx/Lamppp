@@ -217,6 +217,10 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
         int translation = int.TryParse(t, out int parsed) ? parsed : 0;
 
+        Serilog.Log.Information(
+            "Aladin video request received: translation {Translation}, season {Season}, episode {Episode}",
+            translation, s, e);
+
         NativeStream stream;
         try
         {
@@ -228,7 +232,16 @@ public class AladinController : BaseOnlineController<ModuleConf>
         }
 
         if (stream == null)
+        {
+            Serilog.Log.Warning(
+                "Aladin legacy fallback selected: native resolver returned no stream; translation {Translation}, season {Season}, episode {Episode}",
+                translation, s, e);
             return await LegacyVideo(token_movie, title, original_title, t, s, e, play, directors_cut, kinopoisk_id, imdb_id);
+        }
+
+        Serilog.Log.Information(
+            "Aladin native resolver selected: stream {StreamId}, host {Host}, translation {Translation}, season {Season}, episode {Episode}",
+            stream.Id, new Uri(stream.LinkHost).Host, translation, s, e);
 
         var streamquality = new StreamQualityTpl();
 
@@ -392,6 +405,10 @@ public class AladinController : BaseOnlineController<ModuleConf>
     [Route("lite/aladin-search")]
     async Task<ActionResult> LegacyVideo(string token_movie, string title, string original_title, string t, int s, short e, bool play, bool directors_cut, long kinopoisk_id = 0, string imdb_id = null)
     {
+        Serilog.Log.Warning(
+            "Aladin legacy resolver entered: translation {Translation}, season {Season}, episode {Episode}; requests from this path use the legacy HTTP client",
+            t, s, e);
+
         if (await IsRequestBlocked(rch: !string.IsNullOrEmpty(init.secret_token), rch_check: !play))
             return badInitMsg;
 
@@ -647,7 +664,13 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
         string audioParam = string.IsNullOrEmpty(t) ? "66" : t;
         string postData = $"token={token}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={audioParam}";
 
+        Serilog.Log.Information(
+            "Aladin legacy request: POST BNSI, host {Host}, act {ActId}, translation {Translation}, season {Season}, episode {Episode}",
+            new Uri(linkHost).Host, actId, t, s, e);
         var bnsiResp = await httpHydra.Post<BnsiResponse>(postUrl, postData, safety: true, addheaders: bnsiHeaders);
+        Serilog.Log.Information(
+            "Aladin legacy response: POST BNSI, host {Host}, playable HLS {HasHls}",
+            new Uri(linkHost).Host, bnsiResp?.hlsSource != null && bnsiResp.hlsSource.Count > 0);
         if (bnsiResp?.hlsSource == null || bnsiResp.hlsSource.Count == 0)
         {
             string dynamicBorth = await AladinBorth.ComputeFromHtmlAsync(html, viewporti, linkHost);
