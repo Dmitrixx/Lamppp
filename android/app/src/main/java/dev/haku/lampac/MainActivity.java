@@ -473,7 +473,8 @@ public class MainActivity extends Activity {
     private void exportLampacLog() {
         java.io.File log = new java.io.File(getFilesDir(), "lampac.log");
         java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
-        if (!log.isFile() && !backup.isFile()) {
+        File aladinLog = new File(new ProjectorProotHost(this).rootfsDir, "tmp/aladin-diagnostics.log");
+        if (!log.isFile() && !backup.isFile() && !aladinLog.isFile()) {
             Toast.makeText(this, "Журнал пока пуст. Запустите Lampac и повторите запрос, затем экспортируйте журнал.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -541,6 +542,14 @@ public class MainActivity extends Activity {
             if (current.isFile()) try (InputStream input = new java.io.FileInputStream(current)) {
                 int count;
                 while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
+            }
+            File aladinLog = new File(new ProjectorProotHost(this).rootfsDir, "tmp/aladin-diagnostics.log");
+            if (aladinLog.isFile()) {
+                output.write("\n\n===== ALADIN DIAGNOSTICS (tokens/cookies are not recorded) =====\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                try (InputStream input = new java.io.FileInputStream(aladinLog)) {
+                    int count;
+                    while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
+                }
             }
             output.flush();
         }
