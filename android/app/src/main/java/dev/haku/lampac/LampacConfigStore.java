@@ -121,6 +121,11 @@ final class LampacConfigStore {
         write(root);
     }
 
+    int getPort(String section, String field, int fallback) throws IOException, JSONException {
+        JSONObject obj=read().optJSONObject(section);
+        return obj==null?fallback:obj.optInt(field,fallback);
+    }
+
     void setPort(String section, String field, int value) throws IOException, JSONException {
         JSONObject root=read();
         JSONObject obj=root.optJSONObject(section);
