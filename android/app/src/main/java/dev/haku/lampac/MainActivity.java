@@ -26,6 +26,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 public class MainActivity extends Activity {
     private static final String LOCAL_SERVER = "http://127.0.0.1:9118";
@@ -143,6 +145,8 @@ public class MainActivity extends Activity {
                 addButton("Проверить порт 9118",true,()->probeServer());
                 addButton("Открыть локальный адрес",false,()->openServer(LOCAL_SERVER));
                 addButton("Остановить сервер",false,()->stopRuntime());
+                addButton("Экспортировать журнал Lampac",true,()->exportLampacLog());
+                content.addView(text("Журнал хранит вывод сервера, включая ошибки источников. Токены, пароли и Cookie автоматически скрываются. Хранятся текущий журнал и один резервный файл.",13,Color.rgb(164,178,196),false));
                 content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,Color.rgb(164,178,196),false));
                 break;
             case 5:
@@ -456,6 +460,47 @@ public class MainActivity extends Activity {
                     }).show();
         } catch(Exception error) {
             Toast.makeText(this,"Не удалось проверить резервную копию: "+error.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static final int REQUEST_EXPORT_LAMPAC_LOG = 9119;
+
+    private void exportLampacLog() {
+        java.io.File log = new java.io.File(getFilesDir(), "lampac.log");
+        java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
+        if (!log.isFile() && !backup.isFile()) {
+            Toast.makeText(this, "Журнал пока пуст. Запустите Lampac и повторите запрос, затем экспортируйте журнал.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, "lampac-log.txt");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_LAMPAC_LOG);
+        } catch (Exception error) {
+            Toast.makeText(this, "Не удалось открыть экспорт файла: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_EXPORT_LAMPAC_LOG || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        try (OutputStream output = getContentResolver().openOutputStream(data.getData())) {
+            if (output == null) throw new java.io.IOException("Не удалось открыть файл назначения.");
+            java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
+            java.io.File current = new java.io.File(getFilesDir(), "lampac.log");
+            byte[] buffer = new byte[8192];
+            if (backup.isFile()) try (InputStream input = new java.io.FileInputStream(backup)) {
+                int count; while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
+            }
+            if (current.isFile()) try (InputStream input = new java.io.FileInputStream(current)) {
+                int count; while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
+            }
+            output.flush();
+            Toast.makeText(this, "Журнал Lampac экспортирован.", Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Ошибка экспорта журнала: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
