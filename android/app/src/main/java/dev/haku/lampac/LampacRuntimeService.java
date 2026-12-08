@@ -45,10 +45,10 @@ public final class LampacRuntimeService extends Service {
     private static final String TAG = "LampacHAKU";
     private static final String CHANNEL = "lampac-runtime";
     private static final int NOTIFICATION_ID = 9118;
-    private static final String LAMPAC_VERSION = "1.93.0";
+    private static final String LAMPAC_VERSION = "1.93.1";
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
-    private static final String LAMPAC_SHA256 = "6da05b72581db4653a3cff0c8237e9b67d66f10e45550e62c42315c1df1f1c28";
-    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.0/lampac-nextgen.zip";
+    private static final String LAMPAC_SHA256 = "4b90674cf1b50cd1e7bb138e7015b0974ef5e41ab92a2077b46110dc50acf5a7";
+    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.1/lampac-nextgen.zip";
     private static final String ALADIN_CURL_VERSION = "2.3.2";
     private static final String ALADIN_CURL_URL = "https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.arm-linux-gnueabihf.tar.gz";
     private static final String ALADIN_CURL_SHA256 = "1cc6b1a140cbcfdf96ab8d889be5b9780fe5871853b6142f9f30e9f589d6eb32";
