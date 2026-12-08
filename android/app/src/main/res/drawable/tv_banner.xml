@@ -6,9 +6,8 @@
         </shape>
     </item>
     <item
+        android:drawable="@drawable/ic_launcher_foreground"
         android:width="164dp"
         android:height="164dp"
-        android:gravity="center">
-        <bitmap android:src="@drawable/ic_launcher_foreground" android:gravity="center" />
-    </item>
+        android:gravity="center" />
 </layer-list>
