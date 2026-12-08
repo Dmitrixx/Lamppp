@@ -3,6 +3,8 @@ package dev.haku.lampac;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
@@ -143,10 +145,12 @@ public class MainActivity extends Activity {
             case 4:
                 heading("Диагностика","Проверка локального HTTP-сервера и состояния приложения");
                 addButton("Проверить порт 9118",true,()->probeServer());
+                addButton("Диагностика Aladin • WebLog",true,()->openAladinDiagnostics());
                 addButton("Открыть локальный адрес",false,()->openServer(LOCAL_SERVER));
                 addButton("Остановить сервер",false,()->stopRuntime());
                 addButton("Экспортировать журнал Lampac",true,()->exportLampacLog());
                 content.addView(text("Журнал хранит вывод сервера, включая ошибки источников. Токены, пароли и Cookie автоматически скрываются. Хранятся текущий журнал и один резервный файл.",13,Color.rgb(164,178,196),false));
+                content.addView(text("WebLog показывает сетевые запросы и ответы в реальном времени. В нём могут встречаться URL, заголовки и содержимое запросов. Используйте только для короткой проверки Aladin; не публикуйте снимки экрана и не пересылайте необработанные данные.",13,Color.rgb(255,190,120),false));
                 content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,Color.rgb(164,178,196),false));
                 break;
             case 5:
@@ -542,6 +546,59 @@ public class MainActivity extends Activity {
         }
         if (!destination.isFile() || destination.length() == 0) {
             throw new java.io.IOException("Файл журнала пуст.");
+        }
+    }
+
+    private void openAladinDiagnostics() {
+        try {
+            LampacConfigStore store = new LampacConfigStore(this);
+            if (!store.isModuleEnabled("WebLog")) {
+                new AlertDialog.Builder(this)
+                        .setTitle("WebLog отключён")
+                        .setMessage("Включите модуль WebLog на вкладке «Модули», затем перезапустите Lampac.")
+                        .setPositiveButton("Понятно", null)
+                        .show();
+                return;
+            }
+            final String password = store.readRootPassword();
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(18), dp(10), dp(18), dp(8));
+            TextView explanation = text(
+                    "Для входа в WebLog используется локальный пароль администратора Lampac. Выделите пароль ниже или скопируйте его. Он хранится в приватном каталоге приложения. Не отправляйте его другим людям.",
+                    14, Color.rgb(164,178,196), false);
+            panel.addView(explanation);
+            gap(panel, 12);
+            TextView secret = text(password, 16, Color.rgb(111,245,211), true);
+            secret.setTextIsSelectable(true);
+            secret.setPadding(dp(10), dp(12), dp(10), dp(12));
+            secret.setBackground(shape(PANEL, Color.rgb(57,76,96)));
+            panel.addView(secret, lp(-1, -2));
+            gap(panel, 10);
+            TextView warning = text(
+                    "Важно: WebLog отображает необработанные HTTP-заголовки и тела ответов. Не оставляйте страницу открытой после диагностики и не сохраняйте/публикуйте её содержимое.",
+                    13, Color.rgb(255,190,120), false);
+            panel.addView(warning);
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("Защищённая диагностика Aladin")
+                    .setView(panel)
+                    .setNegativeButton("Отмена", null)
+                    .setNeutralButton("Копировать пароль", (d, which) -> {
+                        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Lampac WebLog password", password));
+                            Toast.makeText(this, "Пароль скопирован. Не передавайте его.", Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .setPositiveButton("Открыть WebLog", (d, which) -> openServer(LOCAL_SERVER + "/weblog/auth"))
+                    .create();
+            dialog.show();
+        } catch (Exception error) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Не удалось открыть диагностику")
+                    .setMessage(error.getMessage() == null ? "Проверьте, установлен ли Lampac." : error.getMessage())
+                    .setPositiveButton("ОК", null)
+                    .show();
         }
     }
 
