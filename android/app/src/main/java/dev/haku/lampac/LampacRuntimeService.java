@@ -347,7 +347,18 @@ public final class LampacRuntimeService extends Service {
             } else {
                 File shim = new File(stageDir, "native/libaladin_curl_shim.so");
                 try {
-                    copyAssetToFile("lampac-patches/Aladin/native/libaladin_curl_shim.so", shim);
+                    File shimBase64 = new File(stageDir, "native/libaladin_curl_shim.so.b64");
+                    copyAssetToFile("lampac-patches/Aladin/native/libaladin_curl_shim.so.b64", shimBase64);
+                    byte[] encodedShim = java.nio.file.Files.readAllBytes(shimBase64.toPath());
+                    byte[] decodedShim = android.util.Base64.decode(encodedShim, android.util.Base64.DEFAULT);
+                    if (decodedShim.length < 512 || decodedShim.length > 64 * 1024)
+                        throw new IOException("Некорректный размер ARMHF Aladin shim.");
+                    try (FileOutputStream shimOutput = new FileOutputStream(shim, false)) {
+                        shimOutput.write(decodedShim);
+                        shimOutput.flush();
+                        shimOutput.getFD().sync();
+                    }
+                    shimBase64.delete();
                     publish("Загружаем нативный TLS-клиент Aladin ARMHF…");
                     downloadVerified(ALADIN_CURL_URL, archive, "SHA-256", ALADIN_CURL_SHA256, MAX_ALADIN_CURL_ARCHIVE);
                     String nativeInstall = "set -e; arch=$(dpkg --print-architecture); "
