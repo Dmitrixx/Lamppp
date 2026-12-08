@@ -233,14 +233,16 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
         if (stream == null)
         {
+            Console.WriteLine($"[ALADIN-DIAG] LEGACY_FALLBACK translation={translation} season={s} episode={e}");
             Serilog.Log.Warning(
                 "Aladin legacy fallback selected: native resolver returned no stream; translation {Translation}, season {Season}, episode {Episode}",
                 translation, s, e);
             return await LegacyVideo(token_movie, title, original_title, t, s, e, play, directors_cut, kinopoisk_id, imdb_id);
         }
 
+        Console.WriteLine($"[ALADIN-DIAG] NATIVE_SELECTED host={new Uri(stream.LinkHost).Host} translation={translation} season={s} episode={e}");
         Serilog.Log.Information(
-            "Aladin native resolver selected: stream {StreamId}, host {Host}, translation {Translation}, season {Season}, episode {Episode}",
+            "Aladin native resolver selected: host {Host}, translation {Translation}, season {Season}, episode {Episode}",
             stream.Id, new Uri(stream.LinkHost).Host, translation, s, e);
 
         var streamquality = new StreamQualityTpl();
