@@ -355,7 +355,7 @@ public final class LampacRuntimeService extends Service {
                             + "install -m 0755 /tmp/aladin-patch/native/libaladin_curl_shim.so /opt/lampac/native/libaladin_curl_shim.so; "
                             + "ln -sfn libcurl-impersonate.so.4.8.0 /opt/lampac/native/libcurl-impersonate.so.4; "
                             + "if command -v ldd >/dev/null 2>&1; then missing=$(ldd /opt/lampac/native/libcurl-impersonate.so.4.8.0 2>&1 | grep 'not found' || true); "
-                            + "if [ -n \"$missing\" ]; then echo \"Missing Aladin native dependencies:\"; echo \"$missing\"; exit 43; fi; fi; "
+                            + "if [ -n \"$missing\" ]; then echo \"Missing Aladin native dependencies:\"; echo \"$missing\"; rm -f /opt/lampac/native/libcurl-impersonate.so.4.8.0 /opt/lampac/native/libcurl-impersonate.so.4 /opt/lampac/native/libaladin_curl_shim.so; exit 43; fi; fi; "
                             + "printf '%s\\n' '" + ALADIN_CURL_VERSION + "' > /opt/lampac/native/.haku-aladin-version; "
                             + "test -s /opt/lampac/native/libcurl-impersonate.so.4.8.0; "
                             + "test -s /opt/lampac/native/libaladin_curl_shim.so";
