@@ -91,6 +91,10 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             Serilog.Log.Warning("Aladin native runtime is unavailable: {Error}; using legacy resolver", CurlClient.LoadError);
         else
             Serilog.Log.Information("Aladin native TLS runtime enabled: {Profile}", CurlClient.Profile);
+
+        // Serilog is not guaranteed to be included in the Android-exported process journal.
+        // Keep this diagnostic free of tokens, cookies and request payloads.
+        Console.WriteLine($"[ALADIN-DIAG] NATIVE_INIT available={CurlClient.IsAvailable} profile={CurlClient.Profile} error={CurlClient.LoadError ?? "none"}");
     }
 
     string onlineApiQuality(EventOnlineApiQuality e)
