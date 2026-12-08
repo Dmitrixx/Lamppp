@@ -311,24 +311,26 @@ public final class LampacRuntimeService extends Service {
                 + "export DOTNET_ROOT=/opt/dotnet DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0 "
                 + "DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 PLAYWRIGHT_NODEJS_PATH=/usr/bin/node PATH=/opt/dotnet:$PATH; "
                 + "exec /opt/dotnet/dotnet ./Core.dll";
-        serverSession = launcher.runCommand(Arrays.asList("login", ProjectorProotHost.DEBIAN_ALIAS, "--user", "root", "--", command), 30, 160);
-        if (serverSession == null) throw new IOException("Не удалось запустить процесс Lampac через PRoot");
+        final ProotLauncher.Session activeSession = launcher.runCommand(
+                Arrays.asList("login", ProjectorProotHost.DEBIAN_ALIAS, "--user", "root", "--", command), 30, 160);
+        if (activeSession == null) throw new IOException("Не удалось запустить процесс Lampac через PRoot");
+        serverSession = activeSession;
         publish("Lampac запускается на 127.0.0.1:9118…");
         long started = android.os.SystemClock.elapsedRealtime();
         long lastProbe = 0;
         boolean readyAnnounced = false;
         byte[] buffer = new byte[8192];
         try {
-            while (!stopping.get() && serverSession.getExitCode() == null) {
-                int count = serverSession.read(buffer, 0, buffer.length);
+            // Keep a local session reference: stopServer() may close the session from
+            // another thread, but must never make this worker dereference a null field.
+            while (!stopping.get() && activeSession.getExitCode() == null) {
+                int count = activeSession.read(buffer, 0, buffer.length);
                 if (count > 0) {
                     String line = new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8);
                     Log.i(TAG, safe(line));
                 } else {
                     Thread.sleep(100);
                 }
-                // Probe independently of stdout traffic: Lampac may keep writing logs
-                // while already serving HTTP requests.
                 long now = android.os.SystemClock.elapsedRealtime();
                 if (!readyAnnounced && now - lastProbe >= 1500) {
                     lastProbe = now;
@@ -342,12 +344,11 @@ public final class LampacRuntimeService extends Service {
                     throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
                 }
             }
-            Integer code = serverSession.getExitCode();
+            Integer code = activeSession.getExitCode();
             if (!stopping.get()) throw new IOException("Процесс Lampac завершился с кодом " + code);
         } finally {
-            ProotLauncher.Session active = serverSession;
-            serverSession = null;
-            if (active != null) active.close();
+            if (serverSession == activeSession) serverSession = null;
+            try { activeSession.close(); } catch (Exception ignored) { }
         }
     }
 
@@ -508,8 +509,8 @@ public final class LampacRuntimeService extends Service {
         ProotLauncher.Session session = serverSession;
         if (session != null) {
             try { session.write(new byte[]{3}); } catch (Exception ignored) { }
-            session.close();
-            serverSession = null;
+            try { session.close(); } catch (Exception ignored) { }
+            // The start worker owns clearing serverSession in its finally block.
         }
         publish("Lampac остановлен");
         worker.shutdownNow();
