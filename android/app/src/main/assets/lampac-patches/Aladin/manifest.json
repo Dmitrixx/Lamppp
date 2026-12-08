@@ -1,0 +1,17 @@
+{
+  "enable": true,
+  "dynamic": true,
+  "tree": [
+    "AladinBorth.cs",
+    "AladinBrowser.cs",
+    "AladinGuard.cs",
+    "AladinHls.cs",
+    "AladinNative.cs",
+    "AladinWsSession.cs",
+    "Controller.cs",
+    "CurlClient.cs",
+    "Model.cs",
+    "ModInit.cs",
+    "ModuleConf.cs"
+  ]
+}
