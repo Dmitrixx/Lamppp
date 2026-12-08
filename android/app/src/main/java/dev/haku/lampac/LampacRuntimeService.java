@@ -429,6 +429,22 @@ public final class LampacRuntimeService extends Service {
                     .append("rm -rf /tmp/aladin-patch; ");
             int patchCode = runAsRoot(launcher, install.toString());
             if (patchCode != 0) throw new IOException("Не удалось атомарно установить исходники Aladin (код " + patchCode + ").");
+            // Host-side marker proves the exporter and the guest rootfs share
+            // the same diagnostics path even before the .NET module starts.
+            try {
+                File diagnostics = new File(host.rootfsDir, "tmp/aladin-diagnostics.log");
+                File diagnosticsDir = diagnostics.getParentFile();
+                if (diagnosticsDir != null && !diagnosticsDir.isDirectory()) diagnosticsDir.mkdirs();
+                String marker = "[ALADIN-INSTALL] " + java.time.Instant.now().toString()
+                        + " patch=installed nativeReady=" + nativeReady + System.lineSeparator();
+                try (FileOutputStream output = new FileOutputStream(diagnostics, true)) {
+                    output.write(marker.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    output.flush();
+                    output.getFD().sync();
+                }
+            } catch (Exception diagnosticError) {
+                Log.w(TAG, "Could not write Aladin install diagnostic marker", diagnosticError);
+            }
             publish(nativeReady
                     ? "Aladin: ARMHF TLS-клиент установлен; старый способ сохранён как резервный."
                     : "Aladin: исходники обновлены; нативный TLS недоступен, будет использован резервный способ.");
