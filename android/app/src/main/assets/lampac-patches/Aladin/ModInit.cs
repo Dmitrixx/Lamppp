@@ -94,7 +94,7 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
 
         // Serilog is not guaranteed to be included in the Android-exported process journal.
         // Keep this diagnostic free of tokens, cookies and request payloads.
-        Console.WriteLine($"[ALADIN-DIAG] NATIVE_INIT available={CurlClient.IsAvailable} profile={CurlClient.Profile} error={CurlClient.LoadError ?? "none"}");
+        AladinNative.Diagnostic($"NATIVE_INIT available={CurlClient.IsAvailable} profile={CurlClient.Profile} error={CurlClient.LoadError ?? "none"}");
     }
 
     string onlineApiQuality(EventOnlineApiQuality e)
