@@ -295,7 +295,21 @@ public final class LampacRuntimeService extends Service {
         publish("Подготовлен выбор совместимой сборки TorrServer по архитектуре .NET-процесса.");
     }
 
+
+    private void applyAladinProxyCompatibilityPatch(ProotLauncher launcher) throws Exception {
+        // Keep large Aladin CDN headers out of the /proxy URL. This is the
+        // upstream forceMd5 fix for the 414 URI Too Long failure.
+        String command = "set -e; f=$(find /opt/lampac -type f -path '*/Aladin/Controller.cs' -print -quit); "
+                + "if [ -n \"$f\" ]; then "
+                + "if grep -q 'HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true)' \"$f\"; then "
+                + "sed -i 's/HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true)/HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true, forceMd5: true)/' \"$f\"; "
+                + "fi; fi";
+        int code = runAsRoot(launcher, command);
+        if (code != 0) throw new IOException("Не удалось применить совместимость Aladin (код " + code + ").");
+    }
+
     private void startServer(ProotLauncher launcher) throws Exception {
+        applyAladinProxyCompatibilityPatch(launcher);
         // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
         // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
         String disableGst = "set -e; cfg=$(find /opt/lampac -type f -name init.conf -print -quit); test -n $cfg; "
