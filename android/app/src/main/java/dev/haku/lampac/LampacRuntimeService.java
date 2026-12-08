@@ -316,9 +316,30 @@ public final class LampacRuntimeService extends Service {
         if (activeSession == null) throw new IOException("Не удалось запустить процесс Lampac через PRoot");
         serverSession = activeSession;
         publish("Lampac запускается на 127.0.0.1:9118…");
-        long started = android.os.SystemClock.elapsedRealtime();
-        long lastProbe = 0;
-        boolean readyAnnounced = false;
+        final AtomicBoolean readyAnnounced = new AtomicBoolean(false);
+        final long started = android.os.SystemClock.elapsedRealtime();
+        // PRoot's output read may block while Lampac is quiet. Probe HTTP on a
+        // separate thread so the dashboard changes to READY as soon as the API responds.
+        Thread readinessWatcher = new Thread(() -> {
+            while (!stopping.get() && activeSession.getExitCode() == null
+                    && !readyAnnounced.get()) {
+                if (probeLocalServer()) {
+                    if (readyAnnounced.compareAndSet(false, true)) {
+                        publish("Lampac работает • http://127.0.0.1:9118");
+                        updateNotification("Lampac работает • 127.0.0.1:9118");
+                    }
+                    break;
+                }
+                if (android.os.SystemClock.elapsedRealtime() - started > 5 * 60_000L) {
+                    publish("Ошибка: Lampac не ответил на порту 9118 за 5 минут.");
+                    break;
+                }
+                try { Thread.sleep(700); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+            }
+        }, "Lampac-readiness");
+        readinessWatcher.setDaemon(true);
+        readinessWatcher.start();
         byte[] buffer = new byte[8192];
         try {
             // Keep a local session reference: stopServer() may close the session from
@@ -331,22 +352,11 @@ public final class LampacRuntimeService extends Service {
                 } else {
                     Thread.sleep(100);
                 }
-                long now = android.os.SystemClock.elapsedRealtime();
-                if (!readyAnnounced && now - lastProbe >= 1500) {
-                    lastProbe = now;
-                    if (probeLocalServer()) {
-                        readyAnnounced = true;
-                        publish("Lampac работает • http://127.0.0.1:9118");
-                        updateNotification("Lampac работает • 127.0.0.1:9118");
-                    }
-                }
-                if (!readyAnnounced && now - started > 5 * 60_000L) {
-                    throw new IOException("Lampac не ответил на порту 9118 за 5 минут.");
-                }
             }
             Integer code = activeSession.getExitCode();
             if (!stopping.get()) throw new IOException("Процесс Lampac завершился с кодом " + code);
         } finally {
+            readinessWatcher.interrupt();
             if (serverSession == activeSession) serverSession = null;
             try { activeSession.close(); } catch (Exception ignored) { }
         }
@@ -496,7 +506,8 @@ public final class LampacRuntimeService extends Service {
             connection.setConnectTimeout(800);
             connection.setReadTimeout(1000);
             connection.setRequestMethod("GET");
-            return connection.getResponseCode() >= 200 && connection.getResponseCode() < 300;
+            int code = connection.getResponseCode();
+            return code >= 200 && code < 300;
         } catch (Exception ignored) {
             return false;
         } finally {
