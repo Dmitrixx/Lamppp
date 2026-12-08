@@ -135,7 +135,7 @@ final class LampacConfigStore {
         obj.put(field,value); root.put(section,obj); write(root);
     }
 
-    private void write(JSONObject root) throws IOException {
+    private void write(JSONObject root) throws IOException, JSONException {
         File parent=initFile.getParentFile();
         if(!parent.isDirectory()&&!parent.mkdirs()) throw new IOException("Не удалось создать каталог конфигурации.");
         File backup=new File(parent,"init.conf.android-backup");
