@@ -28,7 +28,9 @@ internal static class AladinNative
             lock (_diagnosticLock)
             {
                 var info = new System.IO.FileInfo(path);
-                if (info.Exists && info.Length > 512 * 1024) System.IO.File.WriteAllText(path, string.Empty);
+                if (message.StartsWith("NATIVE_INIT ", StringComparison.Ordinal) ||
+                    (info.Exists && info.Length > 512 * 1024))
+                    System.IO.File.WriteAllText(path, string.Empty);
                 System.IO.File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8);
             }
         }
