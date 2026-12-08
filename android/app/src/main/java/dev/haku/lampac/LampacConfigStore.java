@@ -135,6 +135,27 @@ final class LampacConfigStore {
         obj.put(field,value); root.put(section,obj); write(root);
     }
 
+    String readRaw() throws IOException {
+        if (!initFile.isFile()) return "{}";
+        return new String(readBytes(initFile), StandardCharsets.UTF_8);
+    }
+
+    void saveRaw(String json) throws IOException, JSONException {
+        JSONObject validated = new JSONObject(json);
+        write(validated);
+    }
+
+    boolean hasBackup() {
+        return new File(initFile.getParentFile(), "init.conf.android-backup").isFile();
+    }
+
+    void restoreBackup() throws IOException, JSONException {
+        File backup = new File(initFile.getParentFile(), "init.conf.android-backup");
+        if (!backup.isFile()) throw new IOException("Резервная копия не найдена.");
+        JSONObject validated = new JSONObject(new String(readBytes(backup), StandardCharsets.UTF_8));
+        write(validated);
+    }
+
     private void write(JSONObject root) throws IOException, JSONException {
         File parent=initFile.getParentFile();
         if(!parent.isDirectory()&&!parent.mkdirs()) throw new IOException("Не удалось создать каталог конфигурации.");
