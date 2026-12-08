@@ -338,6 +338,19 @@ public final class LampacRuntimeService extends Service {
             for (String name : files)
                 copyAssetToFile("lampac-patches/Aladin/" + name, new File(stageDir, name));
 
+            // PRoot's guest /tmp is rootfs/tmp; TMPDIR only controls PRoot's own
+            // loader cache and does not expose Android's cacheDir inside Debian.
+            // Copy every staged source file into the guest filesystem explicitly.
+            File guestStageDir = new File(host.rootfsDir, "tmp/aladin-patch");
+            deleteTree(guestStageDir);
+            if (!guestStageDir.mkdirs())
+                throw new IOException("Не удалось подготовить временный каталог Aladin внутри Debian.");
+            for (String name : files) {
+                File source = new File(stageDir, name);
+                File target = new File(guestStageDir, name);
+                copyFile(source, target);
+            }
+
             File coreForNative = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
             File nativeDir = new File(coreForNative == null
                     ? new File(host.rootfsDir, "opt/lampac") : coreForNative.getParentFile(), "native");
@@ -362,9 +375,13 @@ public final class LampacRuntimeService extends Service {
                         shimOutput.flush();
                         shimOutput.getFD().sync();
                     }
+                    // The installer runs inside Debian, so stage the decoded ARMHF
+                    // shim in the guest rootfs rather than relying on Android paths.
+                    copyFile(shim, new File(guestStageDir, "native/libaladin_curl_shim.so"));
                     shimBase64.delete();
                     publish("Загружаем нативный TLS-клиент Aladin ARMHF…");
-                    downloadVerified(ALADIN_CURL_URL, archive, "SHA-256", ALADIN_CURL_SHA256, MAX_ALADIN_CURL_ARCHIVE);
+                    File downloadedCurl = downloadVerified(ALADIN_CURL_URL, archive, "SHA-256", ALADIN_CURL_SHA256, MAX_ALADIN_CURL_ARCHIVE);
+                    copyFile(downloadedCurl, new File(host.rootfsDir, "tmp/libcurl-impersonate-armhf.tar.gz"));
                     String nativeInstall = "set -e; arch=$(dpkg --print-architecture); "
                             + "if [ \"$arch\" != armhf ]; then echo \"Unsupported Debian architecture: $arch\"; exit 42; fi; "
                             + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; server_dir=$(dirname \"$core\"); native_dir=\"$server_dir/native\"; "
@@ -421,6 +438,8 @@ public final class LampacRuntimeService extends Service {
         } finally {
             archive.delete();
             deleteTree(stageDir);
+            deleteTree(new File(host.rootfsDir, "tmp/aladin-patch"));
+            new File(host.rootfsDir, "tmp/libcurl-impersonate-armhf.tar.gz").delete();
         }
     }
 
