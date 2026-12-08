@@ -141,9 +141,16 @@ public final class LampacRuntimeService extends Service {
         String dotnetName = "aspnetcore-runtime-" + DOTNET_VERSION + (arm32 ? "-linux-arm.tar.gz" : "-linux-arm64.tar.gz");
         publish("Загружаем .NET " + DOTNET_VERSION + "…");
         File dotnet = downloadVerified(dotnetUrl, new File(host.cacheDir, dotnetName), "SHA-512", dotnetHash, MAX_DOTNET_TAR);
+        File guestTmp = new File(host.rootfsDir, "tmp");
+        if (!guestTmp.isDirectory() && !guestTmp.mkdirs()) throw new IOException("Не удалось подготовить /tmp Debian.");
+        File guestDotnet = new File(guestTmp, dotnetName);
+        publish("Передаём архив .NET в Debian…");
+        copyFile(dotnet, guestDotnet);
         publish("Устанавливаем .NET в Debian…");
-        int dotnetCode = runAsRoot(launcher, "set -e; mkdir -p /opt/dotnet; tar -xzf /tmp/" + dotnetName + " -C /opt/dotnet; test -x /opt/dotnet/dotnet; rm -f /tmp/" + dotnetName);
-        dotnet.delete();
+        int dotnetCode;
+        try {
+            dotnetCode = runAsRoot(launcher, "set -e; test -s /tmp/" + dotnetName + "; mkdir -p /opt/dotnet; tar -xzf /tmp/" + dotnetName + " -C /opt/dotnet; test -x /opt/dotnet/dotnet; rm -f /tmp/" + dotnetName);
+        } finally { dotnet.delete(); guestDotnet.delete(); }
         if (dotnetCode != 0) throw new IOException("Установка .NET завершилась с кодом " + dotnetCode);
 
         publish("Загружаем Lampac NextGen " + LAMPAC_VERSION + " (архив около 480 МБ)…");
@@ -155,14 +162,18 @@ public final class LampacRuntimeService extends Service {
             lampac.delete();
             throw new IOException("Недостаточно места в хранилище проектора для распаковки Lampac.");
         }
+        File guestLampac = new File(guestTmp, "lampac-nextgen.zip");
+        publish("Передаём архив Lampac в Debian…");
+        copyFile(lampac, guestLampac);
         publish("Распаковываем Lampac и создаём конфигурацию локального сервера…");
-        String install = "set -e; rm -rf /opt/lampac; mkdir -p /opt/lampac; unzip -q /tmp/lampac-nextgen.zip -d /opt/lampac; "
+        String install = "set -e; test -s /tmp/lampac-nextgen.zip; rm -rf /opt/lampac; mkdir -p /opt/lampac; unzip -q /tmp/lampac-nextgen.zip -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
                 + "server_dir=$(dirname \"$core\"); test -f \"$server_dir/Shared.dll\"; "
                 + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]},\"chromium\":{\"enable\":false},\"gst\":{\"enable\":false},\"TorrServer\":{\"releases\":\"MatriX.152\",\"rdb\":false,\"defaultPasswd\":\"ts\",\"tsport\":9085}}' > \"$server_dir/init.conf\"; "
                 + "rm -f /tmp/lampac-nextgen.zip; test -x /opt/dotnet/dotnet";
-        int installCode = runAsRoot(launcher, install);
-        lampac.delete();
+        int installCode;
+        try { installCode = runAsRoot(launcher, install); }
+        finally { lampac.delete(); guestLampac.delete(); }
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
         installTorrServerPatch(host, launcher);
         installAladinPatch(host, launcher);
@@ -242,22 +253,28 @@ public final class LampacRuntimeService extends Service {
         File archive = new File(host.cacheDir, "lampac-update-" + latest + ".zip");
         publish("Загружаем Lampac " + latest + "…");
         File downloaded = downloadVerified(url, archive, "SHA-256", digest.substring(7), MAX_LAMPAC_ZIP);
+        File guestTmp = new File(host.rootfsDir, "tmp");
+        if (!guestTmp.isDirectory() && !guestTmp.mkdirs()) { downloaded.delete(); throw new IOException("Не удалось подготовить /tmp Debian."); }
+        File guestArchive = new File(guestTmp, downloaded.getName());
+        copyFile(downloaded, guestArchive);
         long expanded = zipExpandedSize(downloaded);
         long free = new StatFs(host.rootfsDir.getAbsolutePath()).getAvailableBytes();
-        if (free < expanded + 128L * 1024L * 1024L) { downloaded.delete(); throw new IOException("Недостаточно места для обновления Lampac."); }
+        if (free < expanded + 128L * 1024L * 1024L) { downloaded.delete(); guestArchive.delete(); throw new IOException("Недостаточно места для обновления Lampac."); }
         File currentCore = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
         File currentConfig = currentCore == null ? null : new File(currentCore.getParentFile(), "init.conf");
         File savedConfig = new File(host.cacheDir, "lampac-init-preserved.conf");
         boolean hadConfig = currentConfig != null && currentConfig.isFile();
         if (hadConfig) copyFile(currentConfig, savedConfig);
+        File guestConfig = new File(guestTmp, "lampac-init-preserved.conf");
+        if (hadConfig) copyFile(savedConfig, guestConfig);
         publish("Устанавливаем Lampac " + latest + " (настройки сохраняются)…");
-        String command = "set -e; mkdir -p /opt/lampac; unzip -oq /tmp/" + downloaded.getName() + " -d /opt/lampac; "
+        String command = "set -e; test -s /tmp/" + downloaded.getName() + "; mkdir -p /opt/lampac; unzip -oq /tmp/" + downloaded.getName() + " -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
                 + "dir=${core%/*}; test -f \"$dir/Shared.dll\"; "
                 + (hadConfig ? "cp /tmp/lampac-init-preserved.conf \"$dir/init.conf\"; " : "")
                 + "rm -f /tmp/" + downloaded.getName() + " /tmp/lampac-init-preserved.conf";
         int code;
-        try { code = runAsRoot(launcher, command); } finally { downloaded.delete(); savedConfig.delete(); }
+        try { code = runAsRoot(launcher, command); } finally { downloaded.delete(); savedConfig.delete(); guestArchive.delete(); guestConfig.delete(); }
         if (code != 0) throw new IOException("Обновление Lampac завершилось с кодом " + code + ".");
         getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putString("lampac_version", latest).apply();
         publish("Lampac обновлён до " + latest + ". Запускаем сервер…");
