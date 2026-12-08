@@ -88,7 +88,9 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
         AladinNative.Configure(conf);
 
         if (!CurlClient.Initialize(conf.nativeLibrary))
-            Serilog.Log.Warning("Aladin native runtime is unavailable: {Error}", CurlClient.LoadError);
+            Serilog.Log.Warning("Aladin native runtime is unavailable: {Error}; using legacy resolver", CurlClient.LoadError);
+        else
+            Serilog.Log.Information("Aladin native TLS runtime enabled: {Profile}", CurlClient.Profile);
     }
 
     string onlineApiQuality(EventOnlineApiQuality e)
