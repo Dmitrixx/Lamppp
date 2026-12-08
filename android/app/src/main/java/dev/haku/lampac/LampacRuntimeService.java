@@ -158,7 +158,7 @@ public final class LampacRuntimeService extends Service {
                 "SHA-256", LAMPAC_SHA256, MAX_LAMPAC_ZIP);
         long expanded = zipExpandedSize(lampac);
         long free = new StatFs(rootfs.getAbsolutePath()).getAvailableBytes();
-        if (free < expanded + 128L * 1024L * 1024L) {
+        if (free < expanded + lampac.length() + 128L * 1024L * 1024L) {
             lampac.delete();
             throw new IOException("Недостаточно места в хранилище проектора для распаковки Lampac.");
         }
@@ -257,7 +257,7 @@ public final class LampacRuntimeService extends Service {
         if (!guestTmp.isDirectory() && !guestTmp.mkdirs()) { downloaded.delete(); throw new IOException("Не удалось подготовить /tmp Debian."); }
         long expanded = zipExpandedSize(downloaded);
         long free = new StatFs(host.rootfsDir.getAbsolutePath()).getAvailableBytes();
-        if (free < expanded + 128L * 1024L * 1024L) { downloaded.delete(); throw new IOException("Недостаточно места для обновления Lampac."); }
+        if (free < expanded + downloaded.length() + 128L * 1024L * 1024L) { downloaded.delete(); throw new IOException("Недостаточно места для архива и распаковки обновления Lampac."); }
         File guestArchive = new File(guestTmp, downloaded.getName());
         copyFile(downloaded, guestArchive);
         File currentCore = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
