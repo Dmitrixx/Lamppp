@@ -239,8 +239,8 @@ public final class LampacRuntimeService extends Service {
         publish("Устанавливаем Lampac " + latest + " (настройки сохраняются)…");
         String command = "set -e; mkdir -p /opt/lampac; unzip -oq /tmp/" + downloaded.getName() + " -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \\"$core\\"; "
-                + "test -f \\"$(dirname \\"$core\\")/Shared.dll\\"; "
-                + (hadConfig ? "cp /tmp/lampac-init-preserved.conf \\"$(dirname \\"$core\\")/init.conf\\"; " : "")
+                + "dir=${core%/*}; test -f \\"$dir/Shared.dll\\"; "
+                + (hadConfig ? "cp /tmp/lampac-init-preserved.conf \\"$dir/init.conf\\"; " : "")
                 + "rm -f /tmp/" + downloaded.getName() + " /tmp/lampac-init-preserved.conf";
         int code;
         try { code = runAsRoot(launcher, command); } finally { downloaded.delete(); savedConfig.delete(); }
