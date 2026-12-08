@@ -232,11 +232,11 @@ public final class LampacRuntimeService extends Service {
             Log.w(TAG, "Lampac update check failed", error);
             return;
         } finally { if (connection != null) connection.disconnect(); }
-        getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putLong("lampac_update_check", now).apply();
         String latest = release.optString("tag_name", "").replaceFirst("^[vV]", "");
         String installed = getSharedPreferences("lampac_haku", MODE_PRIVATE).getString("lampac_version", LAMPAC_VERSION);
-        if (!latest.matches("^[0-9]+(\\\\.[0-9]+){1,3}$")) { publish("Не удалось распознать версию Lampac; оставлена текущая версия."); return; }
-        if (latest.isEmpty() || compareVersions(latest, installed) <= 0) {
+        if (!latest.matches("^[0-9]+(\\.[0-9]+){1,3}$")) { publish("Не удалось распознать версию Lampac; оставлена текущая версия."); return; }
+        getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putLong("lampac_update_check", now).apply();
+        if (compareVersions(latest, installed) <= 0) {
             publish("Lampac актуален • " + (latest.isEmpty() ? LAMPAC_VERSION : latest));
             return;
         }
@@ -255,11 +255,11 @@ public final class LampacRuntimeService extends Service {
         File downloaded = downloadVerified(url, archive, "SHA-256", digest.substring(7), MAX_LAMPAC_ZIP);
         File guestTmp = new File(host.rootfsDir, "tmp");
         if (!guestTmp.isDirectory() && !guestTmp.mkdirs()) { downloaded.delete(); throw new IOException("Не удалось подготовить /tmp Debian."); }
-        File guestArchive = new File(guestTmp, downloaded.getName());
-        copyFile(downloaded, guestArchive);
         long expanded = zipExpandedSize(downloaded);
         long free = new StatFs(host.rootfsDir.getAbsolutePath()).getAvailableBytes();
-        if (free < expanded + 128L * 1024L * 1024L) { downloaded.delete(); guestArchive.delete(); throw new IOException("Недостаточно места для обновления Lampac."); }
+        if (free < expanded + 128L * 1024L * 1024L) { downloaded.delete(); throw new IOException("Недостаточно места для обновления Lampac."); }
+        File guestArchive = new File(guestTmp, downloaded.getName());
+        copyFile(downloaded, guestArchive);
         File currentCore = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
         File currentConfig = currentCore == null ? null : new File(currentCore.getParentFile(), "init.conf");
         File savedConfig = new File(host.cacheDir, "lampac-init-preserved.conf");
