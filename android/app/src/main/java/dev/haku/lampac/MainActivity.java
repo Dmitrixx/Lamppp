@@ -238,7 +238,8 @@ public class MainActivity extends Activity {
         EditText input=new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setSingleLine(true);
-        input.setText(String.valueOf(defaultValue));
+        try { input.setText(String.valueOf(new LampacConfigStore(this).getPort(section,field,defaultValue))); }
+        catch(Exception ignored) { input.setText(String.valueOf(defaultValue)); }
         new AlertDialog.Builder(this).setTitle("Порт "+(field.equals("port")?"HTTP":"TorrServer"))
                 .setView(input).setNegativeButton("Отмена",null)
                 .setPositiveButton("Сохранить",(dialog,which)->{
