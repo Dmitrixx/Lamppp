@@ -156,6 +156,11 @@ public class MainActivity extends Activity {
                 gap(content,16);
                 content.addView(text("ПАРАМЕТРЫ СЕРВЕРА LAMPAC",12,Color.rgb(135,157,180),true));
                 addButton("Порт TorrServer: 9085",false,()->editServerPort("TorrServer","tsport",9085));
+                gap(content,10);
+                content.addView(text("РАСШИРЕННАЯ КОНФИГУРАЦИЯ",12,Color.rgb(135,157,180),true));
+                addButton("Открыть редактор init.conf (JSON)",false,()->editRawConfig());
+                addButton("Восстановить резервную копию init.conf",false,()->restoreConfigBackup());
+                content.addView(text("Редактор предназначен для опытной настройки Lampac. Перед каждым сохранением текущий init.conf копируется в init.conf.android-backup. Некорректный JSON не будет сохранён.",13,Color.rgb(164,178,196),false));
                 content.addView(text("Изменение параметров сервера и переключателей модулей записывается в init.conf. Для применения потребуется перезапуск Lampac; текущий просмотр при этом остановится.",13,Color.rgb(164,178,196),false));
                 break;
         }
@@ -254,6 +259,99 @@ public class MainActivity extends Activity {
                         Toast.makeText(this,"Ошибка: "+error.getMessage(),Toast.LENGTH_LONG).show();
                     }
                 }).show();
+    }
+
+    private void editRawConfig() {
+        final LampacConfigStore store;
+        final EditText editor = new EditText(this);
+        try {
+            store = new LampacConfigStore(this);
+            editor.setText(store.readRaw());
+        } catch (Exception error) {
+            Toast.makeText(this, "Не удалось открыть init.conf: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        editor.setTextColor(Color.WHITE);
+        editor.setHintTextColor(Color.GRAY);
+        editor.setTextSize(13);
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editor.setTypeface(android.graphics.Typeface.MONOSPACE);
+        editor.setMinLines(12);
+        editor.setPadding(dp(12),dp(10),dp(12),dp(10));
+        editor.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(editor);
+        new AlertDialog.Builder(this)
+                .setTitle("Расширенный редактор init.conf")
+                .setMessage("Изменяйте только известные параметры Lampac. Ошибки в конфигурации могут помешать запуску сервера.")
+                .setView(scroll)
+                .setNegativeButton("Отмена",null)
+                .setNeutralButton("Проверить JSON",(dialog,which)->{
+                    try {
+                        new org.json.JSONObject(editor.getText().toString());
+                        Toast.makeText(this,"JSON корректен. Нажмите «Сохранить» для записи.",Toast.LENGTH_LONG).show();
+                    } catch(Exception invalid) {
+                        Toast.makeText(this,"Ошибка JSON: "+invalid.getMessage(),Toast.LENGTH_LONG).show();
+                    }
+                    editRawConfigWithText(editor.getText().toString());
+                })
+                .setPositiveButton("Сохранить",(dialog,which)->{
+                    try {
+                        store.saveRaw(editor.getText().toString());
+                        prefs.edit().putBoolean("config_restart_pending",true).apply();
+                        Toast.makeText(this,"Конфигурация сохранена с резервной копией. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
+                    } catch(Exception error) {
+                        Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private void editRawConfigWithText(String value) {
+        // Reopen the editor with the user's text intact after the validation action.
+        try {
+            final LampacConfigStore store = new LampacConfigStore(this);
+            EditText editor = new EditText(this);
+            editor.setText(value);
+            editor.setTextColor(Color.WHITE);
+            editor.setTextSize(13);
+            editor.setGravity(Gravity.TOP | Gravity.START);
+            editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            editor.setTypeface(android.graphics.Typeface.MONOSPACE);
+            editor.setMinLines(12);
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(editor);
+            new AlertDialog.Builder(this).setTitle("Продолжить редактирование init.conf")
+                    .setView(scroll).setNegativeButton("Отмена",null)
+                    .setPositiveButton("Сохранить",(d,w)->{
+                        try { store.saveRaw(editor.getText().toString()); prefs.edit().putBoolean("config_restart_pending",true).apply(); Toast.makeText(this,"Сохранено. Нужен перезапуск Lampac.",Toast.LENGTH_LONG).show(); }
+                        catch(Exception e){Toast.makeText(this,"Не сохранено: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+                    }).show();
+        } catch(Exception e) { Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show(); }
+    }
+
+    private void restoreConfigBackup() {
+        try {
+            LampacConfigStore store = new LampacConfigStore(this);
+            if (!store.hasBackup()) {
+                Toast.makeText(this,"Резервная копия ещё не создана.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle("Восстановить init.conf?")
+                    .setMessage("Текущая конфигурация будет заменена последней резервной копией. Перед восстановлением текущий файл также будет сохранён.")
+                    .setNegativeButton("Отмена",null)
+                    .setPositiveButton("Восстановить",(dialog,which)->{
+                        try {
+                            new LampacConfigStore(this).restoreBackup();
+                            prefs.edit().putBoolean("config_restart_pending",true).apply();
+                            Toast.makeText(this,"Резервная копия восстановлена. Перезапустите Lampac.",Toast.LENGTH_LONG).show();
+                        } catch(Exception error) { Toast.makeText(this,"Ошибка восстановления: "+error.getMessage(),Toast.LENGTH_LONG).show(); }
+                    }).show();
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось проверить резервную копию: "+error.getMessage(),Toast.LENGTH_LONG).show();
+        }
     }
 
     private void startRuntime(String action) {
