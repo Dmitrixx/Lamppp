@@ -337,8 +337,11 @@ public final class LampacRuntimeService extends Service {
             for (String name : files)
                 copyAssetToFile("lampac-patches/Aladin/" + name, new File(stageDir, name));
 
-            File nativeLib = new File(host.rootfsDir, "opt/lampac/native/libcurl-impersonate.so.4.8.0");
-            File nativeShim = new File(host.rootfsDir, "opt/lampac/native/libaladin_curl_shim.so");
+            File coreForNative = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
+            File nativeDir = new File(coreForNative == null
+                    ? new File(host.rootfsDir, "opt/lampac") : coreForNative.getParentFile(), "native");
+            File nativeLib = new File(nativeDir, "libcurl-impersonate.so.4.8.0");
+            File nativeShim = new File(nativeDir, "libaladin_curl_shim.so");
             if (nativeLib.isFile() && nativeShim.isFile()) {
                 nativeReady = true;
             } else {
@@ -349,16 +352,17 @@ public final class LampacRuntimeService extends Service {
                     downloadVerified(ALADIN_CURL_URL, archive, "SHA-256", ALADIN_CURL_SHA256, MAX_ALADIN_CURL_ARCHIVE);
                     String nativeInstall = "set -e; arch=$(dpkg --print-architecture); "
                             + "if [ \"$arch\" != armhf ]; then echo \"Unsupported Debian architecture: $arch\"; exit 42; fi; "
-                            + "mkdir -p /opt/lampac/native /tmp/aladin-patch/native; "
+                            + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; server_dir=$(dirname \"$core\"); native_dir=\"$server_dir/native\"; "
+                            + "mkdir -p \"$native_dir\" /tmp/aladin-patch/native; "
                             + "tar -xzf /tmp/libcurl-impersonate-armhf.tar.gz -C /tmp/aladin-patch/native libcurl-impersonate.so.4.8.0; "
-                            + "install -m 0755 /tmp/aladin-patch/native/libcurl-impersonate.so.4.8.0 /opt/lampac/native/libcurl-impersonate.so.4.8.0; "
-                            + "install -m 0755 /tmp/aladin-patch/native/libaladin_curl_shim.so /opt/lampac/native/libaladin_curl_shim.so; "
-                            + "ln -sfn libcurl-impersonate.so.4.8.0 /opt/lampac/native/libcurl-impersonate.so.4; "
-                            + "if command -v ldd >/dev/null 2>&1; then missing=$(ldd /opt/lampac/native/libcurl-impersonate.so.4.8.0 2>&1 | grep 'not found' || true); "
-                            + "if [ -n \"$missing\" ]; then echo \"Missing Aladin native dependencies:\"; echo \"$missing\"; rm -f /opt/lampac/native/libcurl-impersonate.so.4.8.0 /opt/lampac/native/libcurl-impersonate.so.4 /opt/lampac/native/libaladin_curl_shim.so; exit 43; fi; fi; "
-                            + "printf '%s\\n' '" + ALADIN_CURL_VERSION + "' > /opt/lampac/native/.haku-aladin-version; "
-                            + "test -s /opt/lampac/native/libcurl-impersonate.so.4.8.0; "
-                            + "test -s /opt/lampac/native/libaladin_curl_shim.so";
+                            + "install -m 0755 /tmp/aladin-patch/native/libcurl-impersonate.so.4.8.0 \"$native_dir/libcurl-impersonate.so.4.8.0\"; "
+                            + "install -m 0755 /tmp/aladin-patch/native/libaladin_curl_shim.so \"$native_dir/libaladin_curl_shim.so\"; "
+                            + "ln -sfn libcurl-impersonate.so.4.8.0 \"$native_dir/libcurl-impersonate.so.4\"; "
+                            + "if command -v ldd >/dev/null 2>&1; then missing=$(ldd \"$native_dir/libcurl-impersonate.so.4.8.0\" 2>&1 | grep 'not found' || true); "
+                            + "if [ -n \"$missing\" ]; then echo \"Missing Aladin native dependencies:\"; echo \"$missing\"; rm -f \"$native_dir/libcurl-impersonate.so.4.8.0\" \"$native_dir/libcurl-impersonate.so.4\" \"$native_dir/libaladin_curl_shim.so\"; exit 43; fi; fi; "
+                            + "printf '%s\\n' '" + ALADIN_CURL_VERSION + "' > \"$native_dir/.haku-aladin-version\"; "
+                            + "test -s \"$native_dir/libcurl-impersonate.so.4.8.0\"; "
+                            + "test -s \"$native_dir/libaladin_curl_shim.so\"";
                     int nativeCode = runAsRoot(launcher, nativeInstall);
                     nativeReady = nativeCode == 0;
                     if (!nativeReady) Log.w(TAG, "Aladin ARMHF native install returned " + nativeCode + "; legacy fallback remains enabled");
