@@ -155,7 +155,6 @@ public class MainActivity extends Activity {
                 auto.setChecked(prefs.getBoolean("auto_start",false)); auto.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_start",on).apply()); content.addView(auto);
                 gap(content,16);
                 content.addView(text("ПАРАМЕТРЫ СЕРВЕРА LAMPAC",12,Color.rgb(135,157,180),true));
-                addButton("Порт HTTP-сервера: 9118",false,()->editServerPort("listen","port",9118));
                 addButton("Порт TorrServer: 9085",false,()->editServerPort("TorrServer","tsport",9085));
                 content.addView(text("Изменение параметров сервера и переключателей модулей записывается в init.conf. Для применения потребуется перезапуск Lampac; текущий просмотр при этом остановится.",13,Color.rgb(164,178,196),false));
                 break;
