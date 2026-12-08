@@ -106,7 +106,7 @@ final class LampacConfigStore {
             JSONArray skip = base.optJSONArray("SkipModules");
             if (skip == null) skip = new JSONArray();
             JSONArray next = new JSONArray();
-            String exact = "^" + Pattern.quote(name) + "$";
+            String exact = "^" + name + "$";
             boolean found = false;
             for (int i=0;i<skip.length();i++) {
                 String item=skip.optString(i, "");
