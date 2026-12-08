@@ -464,6 +464,7 @@ public class MainActivity extends Activity {
     }
 
     private static final int REQUEST_EXPORT_LAMPAC_LOG = 9119;
+    private static final int REQUEST_WRITE_LOG_PERMISSION = 9120;
 
     private void exportLampacLog() {
         java.io.File log = new java.io.File(getFilesDir(), "lampac.log");
@@ -472,35 +473,75 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Журнал пока пуст. Запустите Lampac и повторите запрос, затем экспортируйте журнал.", Toast.LENGTH_LONG).show();
             return;
         }
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("text/plain");
-        intent.putExtra(Intent.EXTRA_TITLE, "lampac-log.txt");
-        try {
-            startActivityForResult(intent, REQUEST_EXPORT_LAMPAC_LOG);
-        } catch (Exception error) {
-            Toast.makeText(this, "Не удалось открыть экспорт файла: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    REQUEST_WRITE_LOG_PERMISSION);
+            return;
+        }
+        saveLampacLogToDownloads();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_WRITE_LOG_PERMISSION) return;
+        if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            saveLampacLogToDownloads();
+        } else {
+            saveLampacLogToAppFolder();
         }
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_EXPORT_LAMPAC_LOG || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        try (OutputStream output = getContentResolver().openOutputStream(data.getData())) {
-            if (output == null) throw new java.io.IOException("Не удалось открыть файл назначения.");
-            java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
-            java.io.File current = new java.io.File(getFilesDir(), "lampac.log");
+    private void saveLampacLogToDownloads() {
+        java.io.File directory = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS);
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            saveLampacLogToAppFolder();
+            return;
+        }
+        java.io.File destination = new java.io.File(directory, "lampac-log.txt");
+        try {
+            copyLampacLogs(destination);
+            Toast.makeText(this, "Журнал сохранён: Download/lampac-log.txt", Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Не удалось сохранить в Download: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            saveLampacLogToAppFolder();
+        }
+    }
+
+    private void saveLampacLogToAppFolder() {
+        java.io.File directory = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+        if (directory == null || (!directory.isDirectory() && !directory.mkdirs())) {
+            Toast.makeText(this, "Не удалось создать папку для журнала.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        java.io.File destination = new java.io.File(directory, "lampac-log.txt");
+        try {
+            copyLampacLogs(destination);
+            Toast.makeText(this, "Журнал сохранён в Android/data/dev.haku.lampac/files/Download/lampac-log.txt", Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Ошибка сохранения журнала: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void copyLampacLogs(java.io.File destination) throws Exception {
+        java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
+        java.io.File current = new java.io.File(getFilesDir(), "lampac.log");
+        try (OutputStream output = new java.io.FileOutputStream(destination, false)) {
             byte[] buffer = new byte[8192];
             if (backup.isFile()) try (InputStream input = new java.io.FileInputStream(backup)) {
-                int count; while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
+                int count;
+                while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
             if (current.isFile()) try (InputStream input = new java.io.FileInputStream(current)) {
-                int count; while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
+                int count;
+                while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
             output.flush();
-            Toast.makeText(this, "Журнал Lampac экспортирован.", Toast.LENGTH_LONG).show();
-        } catch (Exception error) {
-            Toast.makeText(this, "Ошибка экспорта журнала: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        if (!destination.isFile() || destination.length() == 0) {
+            throw new java.io.IOException("Файл журнала пуст.");
         }
     }
 
