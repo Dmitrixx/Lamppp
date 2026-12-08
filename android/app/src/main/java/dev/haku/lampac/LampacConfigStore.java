@@ -31,12 +31,10 @@ final class LampacConfigStore {
         File core = find(lampac, "Core.dll");
         if (core == null) throw new IOException("Lampac не установлен.");
         initFile = new File(core.getParentFile(), "init.conf");
-        modulesDir = new File(lampac, "Modules");
-        if (!modulesDir.isDirectory()) {
-            File found = findDirectory(lampac, "Modules");
-            if (found != null) modulesDir = found;
-        }
-        if (!modulesDir.isDirectory()) throw new IOException("Не найдена папка Modules Lampac.");
+        File moduleRoot = new File(lampac, "Modules");
+        if (!moduleRoot.isDirectory()) moduleRoot = findDirectory(lampac, "Modules");
+        if (moduleRoot == null || !moduleRoot.isDirectory()) throw new IOException("Не найдена папка Modules Lampac.");
+        modulesDir = moduleRoot;
     }
 
     JSONObject read() throws IOException, JSONException {
@@ -112,9 +110,8 @@ final class LampacConfigStore {
             boolean found = false;
             for (int i=0;i<skip.length();i++) {
                 String item=skip.optString(i, "");
-                boolean matches;
-                try { matches = Pattern.matches(item, name); } catch (Exception e) { matches = false; }
-                if (matches) { found = true; if (!enabled) next.put(item); }
+                boolean exactMatch = item.equals(name) || item.equals(exact);
+                if (exactMatch) { found = true; if (!enabled) next.put(item); }
                 else next.put(item);
             }
             if (!enabled && !found) next.put(exact);
