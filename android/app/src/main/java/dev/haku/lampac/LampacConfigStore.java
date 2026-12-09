@@ -19,8 +19,10 @@ import java.util.regex.Pattern;
 final class LampacConfigStore {
     static final class Entry {
         final String name, category;
-        final boolean enabled, source;
-        Entry(String n, String c, boolean e, boolean s) { name=n; category=c; enabled=e; source=s; }
+        final boolean enabled, source, manifestEnabled, loadAllowed;
+        Entry(String n, String c, boolean e, boolean s, boolean m, boolean l) {
+            name=n; category=c; enabled=e; source=s; manifestEnabled=m; loadAllowed=l;
+        }
     }
     private final File initFile;
     private final File modulesDir;
@@ -74,15 +76,10 @@ final class LampacConfigStore {
                 String category = dir.getName();
                 boolean isSource = category.startsWith("Online");
                 if (isSource == sources) {
-                    boolean defaultEnabled = meta.optBoolean("enable", true);
-                    boolean enabled;
-                    if (sources) {
-                        JSONObject module = config.optJSONObject(name);
-                        enabled = module == null ? defaultEnabled : module.optBoolean("enable", defaultEnabled);
-                    } else {
-                        enabled = !isSkipped(config, name);
-                    }
-                    out.add(new Entry(name, category, enabled, isSource));
+                    boolean manifestEnabled = meta.optBoolean("enable", true);
+                    boolean loadAllowed = isLoadAllowed(config, name, category);
+                    boolean enabled = manifestEnabled && loadAllowed && !isSkipped(config, name, category);
+                    out.add(new Entry(name, category, enabled, isSource, manifestEnabled, loadAllowed));
                 }
             } else {
                 collect(child, config, sources, out, depth + 1);
@@ -90,42 +87,81 @@ final class LampacConfigStore {
         }
     }
 
-    private boolean isSkipped(JSONObject config, String name) {
+    private boolean isSkipped(JSONObject config, String name, String category) {
         JSONObject base = config.optJSONObject("BaseModule");
         JSONArray skip = base == null ? null : base.optJSONArray("SkipModules");
         if (skip == null) return false;
         for (int i=0;i<skip.length();i++) {
-            String pattern=skip.optString(i, "");
-            try { if (Pattern.matches(pattern, name)) return true; } catch (Exception ignored) {}
+            String item = skip.optString(i, "");
+            if (item.equalsIgnoreCase(name) || item.equalsIgnoreCase(category)) return true;
+            // Migrate compatibility with the older Android editor's ^ExactName$ entries.
+            if (item.equalsIgnoreCase("^" + name + "$") || item.equalsIgnoreCase("^" + category + "$")) return true;
+        }
+        return false;
+    }
+
+    private boolean isLoadAllowed(JSONObject config, String name, String category) {
+        JSONObject base = config.optJSONObject("BaseModule");
+        JSONArray load = base == null ? null : base.optJSONArray("LoadModules");
+        if (load == null || load.length() == 0) return false;
+        for (int i=0;i<load.length();i++) {
+            String pattern = load.optString(i, "");
+            if (".*".equals(pattern) || pattern.equalsIgnoreCase(name) || pattern.equalsIgnoreCase(category))
+                return true;
+            if (pattern.indexOf('*') >= 0 || pattern.indexOf('?') >= 0 || pattern.indexOf('[') >= 0
+                    || pattern.indexOf('(') >= 0 || pattern.indexOf('|') >= 0 || pattern.indexOf('.') >= 0
+                    || pattern.indexOf('^') >= 0 || pattern.indexOf('$') >= 0) {
+                try {
+                    if (Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(name).find()
+                            || Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(category).find())
+                        return true;
+                } catch (Exception ignored) { }
+            }
         }
         return false;
     }
 
     void setEnabled(String name, boolean source, boolean enabled) throws IOException, JSONException {
         JSONObject root = read();
-        if (source) {
-            JSONObject module = root.optJSONObject(name);
-            if (module == null) module = new JSONObject();
-            module.put("enable", enabled);
-            root.put(name, module);
-        } else {
-            JSONObject base = root.optJSONObject("BaseModule");
-            if (base == null) base = new JSONObject();
-            JSONArray skip = base.optJSONArray("SkipModules");
-            if (skip == null) skip = new JSONArray();
-            JSONArray next = new JSONArray();
-            String exact = "^" + name + "$";
-            boolean found = false;
-            for (int i=0;i<skip.length();i++) {
-                String item=skip.optString(i, "");
-                boolean exactMatch = item.equals(name) || item.equals(exact);
-                if (exactMatch) { found = true; if (!enabled) next.put(item); }
-                else next.put(item);
-            }
-            if (!enabled && !found) next.put(exact);
-            base.put("SkipModules", next);
-            root.put("BaseModule", base);
+        Entry target = null;
+        for (Entry entry : list(source)) if (entry.name.equals(name)) { target = entry; break; }
+        if (target == null) throw new IOException("Элемент не найден: " + name);
+        if (enabled && !target.manifestEnabled)
+            throw new IOException(name + " отключён в manifest.json. Настройки init.conf не могут включить его.");
+
+        JSONObject base = root.optJSONObject("BaseModule");
+        if (base == null) base = new JSONObject();
+        JSONArray skip = base.optJSONArray("SkipModules");
+        if (skip == null) skip = new JSONArray();
+        JSONArray next = new JSONArray();
+        boolean found = false;
+        for (int i=0;i<skip.length();i++) {
+            String item = skip.optString(i, "");
+            boolean exactMatch = item.equalsIgnoreCase(name) || item.equalsIgnoreCase("^" + name + "$");
+            if (exactMatch) {
+                found = true;
+                if (!enabled) next.put(name);
+            } else next.put(item);
         }
+        if (!enabled && !found) next.put(name);
+        if (enabled && isCategorySkipped(root, target.category))
+            throw new IOException("Категория " + target.category + " отключена целиком. Сначала включите категорию.");
+        base.put("SkipModules", next);
+
+        if (enabled && !isLoadAllowed(root, name, target.category)) {
+            JSONArray load = base.optJSONArray("LoadModules");
+            if (load == null) load = new JSONArray();
+            boolean all = false;
+            for (int i=0;i<load.length();i++) if (".*".equals(load.optString(i, ""))) all = true;
+            if (!all) {
+                JSONArray expanded = new JSONArray();
+                for (int i=0;i<load.length();i++) expanded.put(load.opt(i));
+                expanded.put(name);
+                base.put("LoadModules", expanded);
+            }
+        }
+        root.put("BaseModule", base);
+
         if (!source && "TorrServer".equals(name)) {
             JSONObject lampa = root.optJSONObject("LampaWeb");
             if (lampa == null) lampa = new JSONObject();
@@ -138,6 +174,52 @@ final class LampacConfigStore {
         write(root);
     }
 
+    void setCategoryEnabled(String category, boolean enabled) throws IOException, JSONException {
+        if (category == null || !category.matches("[A-Za-z0-9_.-]{1,80}"))
+            throw new IllegalArgumentException("Недопустимое имя категории.");
+        JSONObject root = read();
+        JSONObject base = root.optJSONObject("BaseModule");
+        if (base == null) base = new JSONObject();
+        JSONArray skip = base.optJSONArray("SkipModules");
+        if (skip == null) skip = new JSONArray();
+        JSONArray next = new JSONArray();
+        boolean found = false;
+        for (int i=0;i<skip.length();i++) {
+            String item = skip.optString(i, "");
+            if (item.equalsIgnoreCase(category) || item.equalsIgnoreCase("^" + category + "$")) {
+                found = true;
+                if (!enabled) next.put(category);
+            } else next.put(item);
+        }
+        if (!enabled && !found) next.put(category);
+        base.put("SkipModules", next);
+
+        if (enabled && !isLoadAllowed(root, category, category)) {
+            JSONArray load = base.optJSONArray("LoadModules");
+            if (load == null) load = new JSONArray();
+            boolean all = false;
+            for (int i=0;i<load.length();i++) if (".*".equals(load.optString(i, ""))) all = true;
+            if (!all) {
+                JSONArray expanded = new JSONArray();
+                for (int i=0;i<load.length();i++) expanded.put(load.opt(i));
+                expanded.put(category);
+                base.put("LoadModules", expanded);
+            }
+        }
+        root.put("BaseModule", base);
+        write(root);
+    }
+
+    private boolean isCategorySkipped(JSONObject config, String category) {
+        JSONObject base = config.optJSONObject("BaseModule");
+        JSONArray skip = base == null ? null : base.optJSONArray("SkipModules");
+        if (skip == null) return false;
+        for (int i=0;i<skip.length();i++) {
+            String item = skip.optString(i, "");
+            if (item.equalsIgnoreCase(category) || item.equalsIgnoreCase("^" + category + "$")) return true;
+        }
+        return false;
+    }
 
     boolean hasModule(String name) {
         return findModuleDirectory(modulesDir, name, 0) != null;
@@ -148,15 +230,7 @@ final class LampacConfigStore {
         return false;
     }
 
-    String readRootPassword() throws IOException {
-        File passwordFile = new File(initFile.getParentFile(), "passwd");
-        if (!passwordFile.isFile() || passwordFile.length() < 8 || passwordFile.length() > 4096)
-            throw new IOException("Файл пароля Lampac не найден или имеет неверный размер.");
-        byte[] bytes = readBytes(passwordFile);
-        String value = new String(bytes, StandardCharsets.UTF_8).replaceAll("[\\r\\n\\t ]+", "").trim();
-        if (value.length() < 8) throw new IOException("Пароль Lampac пуст или повреждён.");
-        return value;
-    }
+
 
     JSONObject getModuleConfig(String name) throws IOException, JSONException {
         JSONObject value = read().optJSONObject(name);
@@ -228,13 +302,96 @@ final class LampacConfigStore {
     }
 
     JSONObject getTorrentEngineSettings() throws IOException, JSONException {
-        File source = torrentSettingsFile.isFile() ? torrentSettingsFile : torrentSettingsTemplate;
-        if (source == null || !source.isFile())
-            throw new IOException("Не найдены настройки TorrServer. Сначала установите и запустите модуль TorrServer.");
-        JSONObject settings = new JSONObject(new String(readBytes(source), StandardCharsets.UTF_8));
-        if (settings.optJSONObject("BitTorr") == null)
-            throw new IOException("Файл settings.json не содержит секцию BitTorr.");
+        JSONObject defaults = readTorrentTemplate();
+        JSONObject settings = new JSONObject();
+        boolean repair = false;
+
+        if (torrentSettingsFile.isFile()) {
+            try {
+                settings = new JSONObject(new String(readBytes(torrentSettingsFile), StandardCharsets.UTF_8));
+            } catch (JSONException invalidJson) {
+                File backup = new File(torrentSettingsFile.getParentFile(), "settings.json.android-invalid-backup");
+                if (!backup.isFile()) copy(torrentSettingsFile, backup);
+                repair = true;
+            }
+        } else {
+            repair = true;
+        }
+
+        JSONObject bitTorr = settings.optJSONObject("BitTorr");
+        if (bitTorr == null) {
+            // Some older/third-party settings files use a different section casing/name.
+            bitTorr = findObjectIgnoreCase(settings, "BitTorr");
+            if (bitTorr == null) bitTorr = findObjectIgnoreCase(settings, "BitTorrent");
+            if (bitTorr == null) bitTorr = defaults.optJSONObject("BitTorr");
+            if (bitTorr == null) throw new IOException("В штатном шаблоне TorrServer отсутствует секция BitTorr.");
+            bitTorr = new JSONObject(bitTorr.toString());
+            settings.put("BitTorr", bitTorr);
+            repair = true;
+        }
+
+        JSONObject defaultBitTorr = defaults.optJSONObject("BitTorr");
+        if (defaultBitTorr != null) {
+            java.util.Iterator<String> keys = defaultBitTorr.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (!bitTorr.has(key)) {
+                    bitTorr.put(key, defaultBitTorr.get(key));
+                    repair = true;
+                }
+            }
+        }
+
+        if (repair) saveTorrentEngineSettings(settings);
         return new JSONObject(settings.toString());
+    }
+
+    private JSONObject readTorrentTemplate() throws IOException, JSONException {
+        if (torrentSettingsTemplate != null && torrentSettingsTemplate.isFile()) {
+            JSONObject template = new JSONObject(new String(readBytes(torrentSettingsTemplate), StandardCharsets.UTF_8));
+            if (template.optJSONObject("BitTorr") != null) return template;
+        }
+        JSONObject bitTorr = new JSONObject();
+        bitTorr.put("CacheSize", 100663296L);
+        bitTorr.put("ConnectionsLimit", 25);
+        bitTorr.put("DisableDHT", false);
+        bitTorr.put("DisablePEX", false);
+        bitTorr.put("DisableTCP", false);
+        bitTorr.put("DisableUPNP", false);
+        bitTorr.put("DisableUTP", false);
+        bitTorr.put("DisableUpload", false);
+        bitTorr.put("DownloadRateLimit", 0);
+        bitTorr.put("EnableDLNA", false);
+        bitTorr.put("EnableDebug", false);
+        bitTorr.put("EnableIPv6", false);
+        bitTorr.put("EnableRutorSearch", false);
+        bitTorr.put("ForceEncrypt", false);
+        bitTorr.put("FriendlyName", "");
+        bitTorr.put("PeersListenPort", 0);
+        bitTorr.put("PreloadCache", 0);
+        bitTorr.put("ReaderReadAHead", 83);
+        bitTorr.put("RemoveCacheOnDrop", false);
+        bitTorr.put("ResponsiveMode", false);
+        bitTorr.put("RetrackersMode", 1);
+        bitTorr.put("SslCert", "");
+        bitTorr.put("SslKey", "");
+        bitTorr.put("SslPort", 0);
+        bitTorr.put("TorrentDisconnectTimeout", 180);
+        bitTorr.put("TorrentsSavePath", "");
+        bitTorr.put("UploadRateLimit", 0);
+        bitTorr.put("UseDisk", false);
+        JSONObject template = new JSONObject();
+        template.put("BitTorr", bitTorr);
+        return template;
+    }
+
+    private static JSONObject findObjectIgnoreCase(JSONObject source, String expected) {
+        java.util.Iterator<String> keys = source.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (expected.equalsIgnoreCase(key)) return source.optJSONObject(key);
+        }
+        return null;
     }
 
     void saveTorrentEngineSettings(JSONObject settings) throws IOException, JSONException {
