@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private LinearLayout content, nav;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final String[] sections = {"Главная","Обновления","Источники","Модули","Диагностика","Настройки"};
+    private final String[] sections = {"Главная","Обновления","Источники","Торренты","Модули","Диагностика","Настройки"};
     private int selectedSection = 0;
     private final Runnable statusRefresh = new Runnable() {
         @Override public void run() {
@@ -139,10 +139,13 @@ public class MainActivity extends Activity {
                 renderConfigEntries(true);
                 break;
             case 3:
+                renderTorrentSettings();
+                break;
+            case 4:
                 heading("Модули","Управление загрузкой установленных модулей Lampac");
                 renderConfigEntries(false);
                 break;
-            case 4:
+            case 5:
                 heading("Диагностика","Проверка локального HTTP-сервера и состояния приложения");
                 addButton("Проверить порт 9118",true,()->probeServer());
                 addButton("Диагностика Aladin • WebLog",true,()->openAladinDiagnostics());
@@ -153,7 +156,7 @@ public class MainActivity extends Activity {
                 content.addView(text("WebLog показывает сетевые запросы и ответы в реальном времени. В нём могут встречаться URL, заголовки и содержимое запросов. Используйте только для короткой проверки Aladin; не публикуйте снимки экрана и не пересылайте необработанные данные.",13,Color.rgb(255,190,120),false));
                 content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,Color.rgb(164,178,196),false));
                 break;
-            case 5:
+            case 6:
                 heading("Настройки","Поведение приложения на Android TV");
                 Switch keep=new Switch(this); keep.setText("Не выключать экран при работе"); keep.setTextColor(Color.WHITE); keep.setTextSize(15);
                 keep.setChecked(prefs.getBoolean("keep_screen_on",true)); keep.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("keep_screen_on",on).apply();if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);});
@@ -172,6 +175,219 @@ public class MainActivity extends Activity {
                 content.addView(text("Изменение параметров сервера и переключателей модулей записывается в init.conf. Для применения потребуется перезапуск Lampac; текущий просмотр при этом остановится.",13,Color.rgb(164,178,196),false));
                 break;
         }
+    }
+
+    private void renderTorrentSettings() {
+        heading("Торренты","Встроенный TorrServer и параметры BitTorrent для просмотра на Android TV");
+        try {
+            LampacConfigStore store = new LampacConfigStore(this);
+            if (!store.hasModule("TorrServer")) {
+                content.addView(text("Модуль TorrServer не найден в установленном Lampac. Обновите или переустановите Lampac, затем откройте этот раздел снова.",14,Color.rgb(255,190,120),false));
+                return;
+            }
+
+            Switch enabled = new Switch(this);
+            enabled.setText("Встроенный TorrServer и интеграция с Lampa");
+            enabled.setTextColor(Color.WHITE);
+            enabled.setTextSize(16);
+            enabled.setChecked(store.isModuleEnabled("TorrServer"));
+            enabled.setOnCheckedChangeListener((view,on)->{
+                try {
+                    store.setEnabled("TorrServer",false,on);
+                    prefs.edit().putBoolean("config_restart_pending",true).apply();
+                    if(status!=null) status.setText(on
+                            ? "TorrServer включён • нужен перезапуск Lampac"
+                            : "TorrServer отключён • нужен перезапуск Lampac");
+                } catch(Exception error) {
+                    enabled.setOnCheckedChangeListener(null);
+                    enabled.setChecked(!on);
+                    Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                }
+            });
+            content.addView(enabled);
+            content.addView(text("Переключатель синхронно управляет модулем TorrServer и плагином torrserver в LampaWeb. После изменения требуется перезапуск Lampac.",12,Color.rgb(164,178,196),false));
+            gap(content,14);
+
+            addButton("Порт, версия и проверка TorrServer",true,()->editTorrentModuleSettings());
+            addButton("Параметры BitTorrent • кэш и сеть",true,()->editTorrentEngineSettings());
+            gap(content,8);
+            content.addView(text("НАСТРОЙКИ ДВИЖКА",12,Color.rgb(135,157,180),true));
+            content.addView(text("Размер кэша задаётся в MiB, лимит соединений — числом одновременных пиров. Можно отдельно отключить DHT, PEX, UPnP, UTP и отдачу. Не увеличивайте кэш без необходимости: он расходует оперативную память проектора.",13,Color.rgb(164,178,196),false));
+            gap(content,8);
+            content.addView(text("Файл параметров: data/ts/settings.json. Перед сохранением создаётся резервная копия settings.json.android-backup. Новые значения применяются после перезапуска TorrServer/Lampac.",12,Color.rgb(164,178,196),false));
+        } catch(Exception error) {
+            content.addView(text("Не удалось прочитать настройки TorrServer: "+error.getMessage(),14,Color.rgb(255,170,120),false));
+            addButton("Открыть общий редактор init.conf",false,()->editRawConfig());
+        }
+    }
+
+    private void editTorrentModuleSettings() {
+        final LampacConfigStore store;
+        final int currentPort;
+        final String currentRelease;
+        final boolean currentCheckFile;
+        try {
+            store = new LampacConfigStore(this);
+            currentPort = store.getPort("TorrServer","tsport",9085);
+            currentRelease = store.getTorrentRelease();
+            currentCheckFile = store.getTorrentCheckFile();
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось прочитать параметры TorrServer: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+
+        fields.addView(text("ЛОКАЛЬНЫЙ ПОРТ",12,Color.rgb(111,245,211),true));
+        EditText port = new EditText(this);
+        port.setTextColor(Color.WHITE);
+        port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        port.setSingleLine(true);
+        port.setText(String.valueOf(currentPort));
+        port.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(port,new LinearLayout.LayoutParams(-1,-2));
+        gap(fields,12);
+
+        fields.addView(text("ВЕРСИЯ TORRSERVER",12,Color.rgb(111,245,211),true));
+        EditText release = new EditText(this);
+        release.setTextColor(Color.WHITE);
+        release.setSingleLine(true);
+        release.setText(currentRelease);
+        release.setHint("latest или MatriX.152");
+        release.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(release,new LinearLayout.LayoutParams(-1,-2));
+        fields.addView(text("Для ARM32 требуется MatriX.141.10 или новее. Рекомендуемое значение для проектора — MatriX.152; latest автоматически выбирает последний релиз.",12,Color.rgb(164,178,196),false));
+        gap(fields,10);
+
+        Switch check = new Switch(this);
+        check.setText("Проверять загруженный бинарник");
+        check.setTextColor(Color.WHITE);
+        check.setChecked(currentCheckFile);
+        fields.addView(check);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Параметры TorrServer")
+                .setView(scroll)
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить",null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try {
+                int portValue = Integer.parseInt(port.getText().toString().trim());
+                String releaseValue = release.getText().toString().trim();
+                store.saveTorrentModuleSettings(portValue,releaseValue,check.isChecked());
+                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                Toast.makeText(this,"Параметры TorrServer сохранены. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+            } catch(Exception error) {
+                Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
+    }
+
+    private void editTorrentEngineSettings() {
+        final LampacConfigStore store;
+        final org.json.JSONObject settings;
+        final org.json.JSONObject bitTorr;
+        try {
+            store = new LampacConfigStore(this);
+            settings = store.getTorrentEngineSettings();
+            bitTorr = settings.getJSONObject("BitTorr");
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось открыть settings.json: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        fields.addView(text("ПРОИЗВОДИТЕЛЬНОСТЬ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("Для HAKU с ограниченной оперативной памятью начните с 96–256 MiB. Слишком большой кэш может вызвать нехватку RAM и остановку сервера.",12,Color.rgb(164,178,196),false));
+        gap(fields,8);
+
+        EditText cache = new EditText(this);
+        cache.setTextColor(Color.WHITE);
+        cache.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        cache.setSingleLine(true);
+        cache.setText(String.valueOf(Math.max(1L,bitTorr.optLong("CacheSize",100663296L)/(1024L*1024L))));
+        cache.setHint("Кэш, MiB (16–1024)");
+        cache.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(text("Размер кэша, MiB",13,Color.rgb(111,245,211),true));
+        fields.addView(cache,new LinearLayout.LayoutParams(-1,-2));
+        gap(fields,8);
+
+        EditText connections = new EditText(this);
+        connections.setTextColor(Color.WHITE);
+        connections.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        connections.setSingleLine(true);
+        connections.setText(String.valueOf(bitTorr.optInt("ConnectionsLimit",25)));
+        connections.setHint("Одновременные соединения (1–200)");
+        connections.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(text("Лимит соединений",13,Color.rgb(111,245,211),true));
+        fields.addView(connections,new LinearLayout.LayoutParams(-1,-2));
+        gap(fields,12);
+
+        String[] keys = {
+                "DisableDHT","DisablePEX","DisableTCP","DisableUPNP","DisableUTP",
+                "DisableUpload","UseDisk","RemoveCacheOnDrop","ResponsiveMode",
+                "EnableIPv6","ForceEncrypt","EnableDLNA","EnableRutorSearch"
+        };
+        String[] labels = {
+                "Отключить DHT","Отключить PEX","Отключить TCP","Отключить UPnP",
+                "Отключить UTP","Запретить отдачу другим пользователям",
+                "Использовать дисковый кэш","Удалять кэш при удалении раздачи",
+                "Режим отзывчивого воспроизведения","Включить IPv6",
+                "Требовать шифрование соединений","Включить DLNA",
+                "Включить поиск Rutor"
+        };
+        java.util.LinkedHashMap<String,Switch> toggles = new java.util.LinkedHashMap<>();
+        fields.addView(text("СЕТЬ И КЭШ",12,Color.rgb(111,245,211),true));
+        for(int i=0;i<keys.length;i++) {
+            final String key=keys[i];
+            Switch toggle=new Switch(this);
+            toggle.setText(labels[i]);
+            toggle.setTextColor(Color.WHITE);
+            toggle.setTextSize(14);
+            toggle.setChecked(bitTorr.optBoolean(key,false));
+            toggles.put(key,toggle);
+            fields.addView(toggle);
+            gap(fields,4);
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Настройки BitTorrent")
+                .setView(scroll)
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить",null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try {
+                int cacheMiB = Integer.parseInt(cache.getText().toString().trim());
+                int connectionLimit = Integer.parseInt(connections.getText().toString().trim());
+                if(cacheMiB<16||cacheMiB>1024) throw new IllegalArgumentException("Кэш должен быть от 16 до 1024 MiB.");
+                if(connectionLimit<1||connectionLimit>200) throw new IllegalArgumentException("Лимит соединений должен быть от 1 до 200.");
+                org.json.JSONObject updated = new org.json.JSONObject(settings.toString());
+                org.json.JSONObject updatedBitTorr = updated.getJSONObject("BitTorr");
+                updatedBitTorr.put("CacheSize",cacheMiB*1024L*1024L);
+                updatedBitTorr.put("ConnectionsLimit",connectionLimit);
+                for(java.util.Map.Entry<String,Switch> item:toggles.entrySet())
+                    updatedBitTorr.put(item.getKey(),item.getValue().isChecked());
+                store.saveTorrentEngineSettings(updated);
+                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                Toast.makeText(this,"Настройки BitTorrent сохранены. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+            } catch(Exception error) {
+                Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
     }
 
     private void renderConfigEntries(boolean sources) {
