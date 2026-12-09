@@ -165,9 +165,6 @@ public class MainActivity extends Activity {
                 Switch auto=new Switch(this); auto.setText("Запускать сервер при открытии приложения"); auto.setTextColor(Color.WHITE); auto.setTextSize(15);
                 auto.setChecked(prefs.getBoolean("auto_start",false)); auto.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_start",on).apply()); content.addView(auto);
                 gap(content,16);
-                content.addView(text("ПАРАМЕТРЫ СЕРВЕРА LAMPAC",12,Color.rgb(135,157,180),true));
-                addButton("Порт TorrServer: 9085",false,()->editServerPort("TorrServer","tsport",9085));
-                gap(content,10);
                 content.addView(text("РАСШИРЕННАЯ КОНФИГУРАЦИЯ",12,Color.rgb(135,157,180),true));
                 addButton("Открыть редактор init.conf (JSON)",false,()->editRawConfig());
                 addButton("Восстановить резервную копию init.conf",false,()->restoreConfigBackup());
