@@ -3,8 +3,6 @@ package dev.haku.lampac;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
@@ -148,12 +146,10 @@ public class MainActivity extends Activity {
             case 5:
                 heading("Диагностика","Проверка локального HTTP-сервера и состояния приложения");
                 addButton("Проверить порт 9118",true,()->probeServer());
-                addButton("Диагностика Aladin • WebLog",true,()->openAladinDiagnostics());
                 addButton("Открыть локальный адрес",false,()->openServer(LOCAL_SERVER));
                 addButton("Остановить сервер",false,()->stopRuntime());
                 addButton("Экспортировать журнал Lampac",true,()->exportLampacLog());
                 content.addView(text("Журнал хранит вывод сервера, включая ошибки источников. Токены, пароли и Cookie автоматически скрываются. Хранятся текущий журнал и один резервный файл.",13,Color.rgb(164,178,196),false));
-                content.addView(text("WebLog показывает сетевые запросы и ответы в реальном времени. В нём могут встречаться URL, заголовки и содержимое запросов. Используйте только для короткой проверки Aladin; не публикуйте снимки экрана и не пересылайте необработанные данные.",13,Color.rgb(255,190,120),false));
                 content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,Color.rgb(164,178,196),false));
                 break;
             case 6:
@@ -559,58 +555,196 @@ public class MainActivity extends Activity {
     private void renderConfigEntries(boolean sources) {
         try {
             LampacConfigStore store = new LampacConfigStore(this);
-            java.util.List<LampacConfigStore.Entry> entries = store.list(sources);
-            if (entries.isEmpty()) {
+            java.util.List<LampacConfigStore.Entry> allEntries = store.list(sources);
+            if (allEntries.isEmpty()) {
                 content.addView(text("Установленные элементы не найдены. Сначала установите и запустите Lampac.",15,Color.rgb(164,178,196),false));
                 return;
             }
-            String previous = "";
-            for (LampacConfigStore.Entry entry : entries) {
-                if (!entry.category.equals(previous)) {
-                    previous = entry.category;
-                    gap(content,10);
-                    content.addView(text(categoryTitle(previous),13,Color.rgb(111,245,211),true));
-                    gap(content,4);
-                }
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12),dp(5),dp(12),dp(5));
-                row.setBackground(shape(PANEL,Color.rgb(49,68,87)));
-                TextView name = text(entry.name,15,Color.WHITE,true);
-                row.addView(name,new LinearLayout.LayoutParams(0,dp(48),1));
-                Switch toggle = new Switch(this);
-                toggle.setText(entry.enabled ? "Вкл." : "Выкл.");
-                toggle.setTextColor(Color.rgb(164,178,196));
-                toggle.setChecked(entry.enabled);
-                toggle.setOnCheckedChangeListener((v,on)->{
-                    try {
-                        store.setEnabled(entry.name,sources,on);
-                        toggle.setText(on ? "Вкл." : "Выкл.");
-                        prefs.edit().putBoolean("config_restart_pending",true).apply();
-                        if(status!=null) status.setText("Конфигурация изменена • нужен перезапуск Lampac");
-                    } catch(Exception error) {
-                        toggle.setOnCheckedChangeListener(null);
-                        toggle.setChecked(!on);
-                        Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
-                    }
-                });
-                Button configure = button("Параметры",false,()->editModuleConfig(entry.name));
-                configure.setTextSize(12);
-                configure.setMinHeight(dp(42));
-                row.addView(configure);
-                row.addView(toggle);
-                LinearLayout.LayoutParams rp=lp(-1,-2);rp.bottomMargin=dp(5);content.addView(row,rp);
+
+            int enabledCount = 0;
+            java.util.LinkedHashSet<String> categories = new java.util.LinkedHashSet<>();
+            for (LampacConfigStore.Entry entry : allEntries) {
+                if (entry.enabled) enabledCount++;
+                categories.add(entry.category);
             }
+            content.addView(text("Включено: "+enabledCount+" из "+allEntries.size()+" • категорий: "+categories.size(),14,Color.rgb(111,245,211),true));
+            content.addView(text("Переключатели сохраняются в init.conf. Изменения вступят в силу после перезапуска Lampac. Модуль с enable=false в manifest.json нельзя включить из этого меню.",12,Color.rgb(164,178,196),false));
+            gap(content,10);
+
+            EditText search = new EditText(this);
+            search.setSingleLine(true);
+            search.setTextColor(Color.WHITE);
+            search.setHintTextColor(Color.GRAY);
+            search.setTextSize(15);
+            search.setHint(sources ? "Поиск источника по названию" : "Поиск модуля по названию");
+            search.setPadding(dp(12),dp(8),dp(12),dp(8));
+            search.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+            content.addView(search,new LinearLayout.LayoutParams(-1,dp(50)));
+            gap(content,8);
+
+            java.util.List<String> categoryOptions = new java.util.ArrayList<>();
+            categoryOptions.add("Все категории");
+            categoryOptions.addAll(categories);
+            android.widget.Spinner categoryFilter = new android.widget.Spinner(this);
+            android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                    this,android.R.layout.simple_spinner_item,categoryOptions);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            categoryFilter.setAdapter(adapter);
+            content.addView(categoryFilter,new LinearLayout.LayoutParams(-1,dp(48)));
+            gap(content,8);
+
+            TextView visibleSummary = text("",13,Color.rgb(164,178,196),false);
+            content.addView(visibleSummary);
+            gap(content,6);
+            LinearLayout rows = new LinearLayout(this);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            content.addView(rows,new LinearLayout.LayoutParams(-1,-2));
+
+            Runnable[] rebuild = new Runnable[1];
+            rebuild[0] = () -> {
+                String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                String selectedCategory = String.valueOf(categoryFilter.getSelectedItem());
+                java.util.List<LampacConfigStore.Entry> visible = new java.util.ArrayList<>();
+                for (LampacConfigStore.Entry entry : allEntries) {
+                    if (!"Все категории".equals(selectedCategory) && !entry.category.equals(selectedCategory)) continue;
+                    if (!query.isEmpty() && !entry.name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                            && !entry.category.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+                    visible.add(entry);
+                }
+                int active = 0;
+                for (LampacConfigStore.Entry entry : visible) if (entry.enabled) active++;
+                visibleSummary.setText("Показано: "+visible.size()+" • включено: "+active);
+                rows.removeAllViews();
+                if (visible.isEmpty()) {
+                    rows.addView(text("По заданному фильтру ничего не найдено.",14,Color.rgb(164,178,196),false));
+                    return;
+                }
+
+                String previous = "";
+                for (LampacConfigStore.Entry entry : visible) {
+                    if (!entry.category.equals(previous)) {
+                        previous = entry.category;
+                        int groupTotal = 0, groupEnabled = 0;
+                        for (LampacConfigStore.Entry candidate : allEntries) {
+                            if (candidate.category.equals(entry.category)) {
+                                groupTotal++;
+                                if (candidate.enabled) groupEnabled++;
+                            }
+                        }
+                        gap(rows,12);
+                        LinearLayout header = new LinearLayout(this);
+                        header.setOrientation(LinearLayout.HORIZONTAL);
+                        header.setGravity(Gravity.CENTER_VERTICAL);
+                        TextView title = text(categoryTitle(entry.category)+"  "+groupEnabled+"/"+groupTotal,13,Color.rgb(111,245,211),true);
+                        header.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));
+                        rows.addView(header,new LinearLayout.LayoutParams(-1,-2));
+
+                        LinearLayout groupActions = new LinearLayout(this);
+                        groupActions.setOrientation(LinearLayout.HORIZONTAL);
+                        Button enableGroup = button("Включить группу",false,()->{
+                            try {
+                                store.setCategoryEnabled(entry.category,true);
+                                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                                Toast.makeText(this,"Категория включена. Перезапустите Lampac.",Toast.LENGTH_LONG).show();
+                                showDashboard(selectedSection);
+                            } catch(Exception error) {
+                                Toast.makeText(this,"Не удалось включить категорию: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        enableGroup.setTextSize(12);
+                        enableGroup.setMinHeight(dp(40));
+                        Button disableGroup = button("Отключить группу",false,()->{
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Отключить категорию?")
+                                    .setMessage("Все элементы категории "+entry.category+" перестанут загружаться после перезапуска Lampac.")
+                                    .setNegativeButton("Отмена",null)
+                                    .setPositiveButton("Отключить",(dialog,which)->{
+                                        try {
+                                            store.setCategoryEnabled(entry.category,false);
+                                            prefs.edit().putBoolean("config_restart_pending",true).apply();
+                                            Toast.makeText(this,"Категория отключена. Перезапустите Lampac.",Toast.LENGTH_LONG).show();
+                                            showDashboard(selectedSection);
+                                        } catch(Exception error) {
+                                            Toast.makeText(this,"Не удалось отключить категорию: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                                        }
+                                    }).show();
+                        });
+                        disableGroup.setTextSize(12);
+                        disableGroup.setMinHeight(dp(40));
+                        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0,dp(42),1);
+                        actionParams.rightMargin=dp(5);
+                        groupActions.addView(enableGroup,actionParams);
+                        groupActions.addView(disableGroup,new LinearLayout.LayoutParams(0,dp(42),1));
+                        rows.addView(groupActions,new LinearLayout.LayoutParams(-1,-2));
+                        gap(rows,5);
+                    }
+
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(12),dp(4),dp(12),dp(4));
+                    row.setBackground(shape(PANEL,Color.rgb(49,68,87)));
+                    TextView name = text(entry.name,15,Color.WHITE,true);
+                    row.addView(name,new LinearLayout.LayoutParams(0,dp(48),1));
+                    if (!entry.manifestEnabled) {
+                        TextView locked = text("В манифесте выкл.",11,Color.rgb(255,190,120),true);
+                        row.addView(locked);
+                    } else {
+                        Switch toggle = new Switch(this);
+                        toggle.setText(entry.enabled ? "Вкл." : "Выкл.");
+                        toggle.setTextColor(Color.rgb(164,178,196));
+                        toggle.setChecked(entry.enabled);
+                        toggle.setOnCheckedChangeListener((view,on)->{
+                            try {
+                                store.setEnabled(entry.name,sources,on);
+                                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                                toggle.setText(on ? "Вкл." : "Выкл.");
+                                if(status!=null) status.setText("Конфигурация изменена • нужен перезапуск Lampac");
+                                showDashboard(selectedSection);
+                            } catch(Exception error) {
+                                toggle.setOnCheckedChangeListener(null);
+                                toggle.setChecked(!on);
+                                toggle.setOnCheckedChangeListener((v,checked)->{
+                                    try {
+                                        store.setEnabled(entry.name,sources,checked);
+                                        prefs.edit().putBoolean("config_restart_pending",true).apply();
+                                        showDashboard(selectedSection);
+                                    } catch(Exception failure) {
+                                        Toast.makeText(this,"Не удалось сохранить: "+failure.getMessage(),Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                                Toast.makeText(this,"Не удалось изменить "+entry.name+": "+error.getMessage(),Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        row.addView(toggle);
+                    }
+                    Button configure = button("Параметры",false,()->editModuleConfig(entry.name));
+                    configure.setTextSize(12);
+                    configure.setMinHeight(dp(42));
+                    row.addView(configure);
+                    LinearLayout.LayoutParams rp=lp(-1,-2);
+                    rp.bottomMargin=dp(5);
+                    rows.addView(row,rp);
+                }
+            };
+
+            search.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+                @Override public void onTextChanged(CharSequence s,int start,int before,int count) { rebuild[0].run(); }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+            categoryFilter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id) { rebuild[0].run(); }
+                @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            });
+            rebuild[0].run();
             gap(content,14);
             addButton("Применить изменения • перезапустить Lampac",true,()->confirmRestartForConfig());
-            content.addView(text("Настройки сохраняются сразу в init.conf. Перезапуск нужен, чтобы Lampac перечитал список модулей и источников.",13,Color.rgb(164,178,196),false));
         } catch(Exception error) {
             content.addView(text("Не удалось прочитать конфигурацию Lampac: "+error.getMessage(),14,Color.rgb(255,170,120),false));
             addButton("Открыть Lampa",false,()->openServer(LOCAL_SERVER));
         }
     }
-
 
     private void editModuleConfig(String moduleName) {
         final LampacConfigStore store;
@@ -855,8 +989,7 @@ public class MainActivity extends Activity {
     private void exportLampacLog() {
         java.io.File log = new java.io.File(getFilesDir(), "lampac.log");
         java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
-        java.io.File aladinLog = new java.io.File(new ProjectorProotHost(this).rootfsDir, "tmp/aladin-diagnostics.log");
-        if (!log.isFile() && !backup.isFile() && !aladinLog.isFile()) {
+        if (!log.isFile() && !backup.isFile()) {
             Toast.makeText(this, "Журнал пока пуст. Запустите Lampac и повторите запрос, затем экспортируйте журнал.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -926,70 +1059,10 @@ public class MainActivity extends Activity {
                 while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
             java.io.File aladinLog = new java.io.File(new ProjectorProotHost(this).rootfsDir, "tmp/aladin-diagnostics.log");
-            if (aladinLog.isFile()) {
-                output.write("\n\n===== ALADIN DIAGNOSTICS (tokens/cookies are not recorded) =====\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                try (InputStream input = new java.io.FileInputStream(aladinLog)) {
-                    int count;
-                    while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
-                }
-            }
             output.flush();
         }
         if (!destination.isFile() || destination.length() == 0) {
             throw new java.io.IOException("Файл журнала пуст.");
-        }
-    }
-
-    private void openAladinDiagnostics() {
-        try {
-            LampacConfigStore store = new LampacConfigStore(this);
-            if (!store.isModuleEnabled("WebLog")) {
-                new AlertDialog.Builder(this)
-                        .setTitle("WebLog отключён")
-                        .setMessage("Включите модуль WebLog на вкладке «Модули», затем перезапустите Lampac.")
-                        .setPositiveButton("Понятно", null)
-                        .show();
-                return;
-            }
-            final String password = store.readRootPassword();
-            LinearLayout panel = new LinearLayout(this);
-            panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(18), dp(10), dp(18), dp(8));
-            TextView explanation = text(
-                    "Для входа в WebLog используется локальный пароль администратора Lampac. Выделите пароль ниже или скопируйте его. Он хранится в приватном каталоге приложения. Не отправляйте его другим людям.",
-                    14, Color.rgb(164,178,196), false);
-            panel.addView(explanation);
-            gap(panel, 12);
-            TextView secret = text(password, 16, Color.rgb(111,245,211), true);
-            secret.setTextIsSelectable(true);
-            secret.setPadding(dp(10), dp(12), dp(10), dp(12));
-            secret.setBackground(shape(PANEL, Color.rgb(57,76,96)));
-            panel.addView(secret, lp(-1, -2));
-            gap(panel, 10);
-            TextView warning = text(
-                    "Важно: WebLog отображает необработанные HTTP-заголовки и тела ответов. Не оставляйте страницу открытой после диагностики и не сохраняйте/публикуйте её содержимое.",
-                    13, Color.rgb(255,190,120), false);
-            panel.addView(warning);
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("Защищённая диагностика Aladin")
-                    .setView(panel)
-                    .setNegativeButton("Отмена", null)
-                    .setNeutralButton("Копировать пароль", (d, which) -> {
-                        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        if (clipboard != null) {
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Lampac WebLog password", password));
-                            Toast.makeText(this, "Пароль скопирован. Не передавайте его.", Toast.LENGTH_LONG).show();
-                        }
-                    })
-                    .setPositiveButton("Открыть WebLog", (d, which) -> openServer(LOCAL_SERVER + "/weblog/auth"))
-                    .create();
-            dialog.show();
-        } catch (Exception error) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Не удалось открыть диагностику")
-                    .setMessage(error.getMessage() == null ? "Проверьте, установлен ли Lampac." : error.getMessage())
-                    .setPositiveButton("ОК", null)
-                    .show();
         }
     }
 
