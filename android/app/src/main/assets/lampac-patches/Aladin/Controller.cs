@@ -645,7 +645,7 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             return null;
         }
 
-        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']viewporti[""']\\s+content=[""']([^""']+)[""']");
+        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, "name=[\\"']viewporti[\\"']\\\\s+content=[\\"']([^\\"']+)[\\"']");
         if (!vpMatch.Success)
         {
             AladinNative.Diagnostic($"LEGACY_VIEWPORT_MISSING host={new Uri(linkHost).Host}");
@@ -653,9 +653,9 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
         }
         string viewporti = vpMatch.Groups[1].Value;
 
-        var flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\\s*=\\s*JSON\\.parse\\('([^']+)'\\);");
+        var flMatch = System.Text.RegularExpressions.Regex.Match(html, "fileList\\\\s*=\\\\s*JSON\\\\.parse\\('([^']+)'\\\\);");
         if (!flMatch.Success)
-            flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\\s*=\\s*JSON\\.parse\\(""""([^""""]+)""""\\);");
+            flMatch = System.Text.RegularExpressions.Regex.Match(html, "fileList\\\\s*=\\\\s*JSON\\\\.parse\\(\\"([^\\"]+)\\"\\);");
         if (!flMatch.Success)
         {
             AladinNative.Diagnostic($"LEGACY_FILELIST_MISSING host={new Uri(linkHost).Host}");
