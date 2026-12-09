@@ -75,13 +75,12 @@ public class ModInit : IModuleLoaded
                 Bash.Comand($"chmod +x {tspath}");
         }
 
-        if (!File.Exists(tspath))
-        {
-            Directory.CreateDirectory(homedir);
-            string settingsPath = Path.Combine(homedir, "settings.json");
-            if (!File.Exists(settingsPath))
-                File.Copy($"{modpath}/settings.json", settingsPath, false);
-        }
+        // The settings file must be created independently of the TorrServer binary.
+        // Older installations may already have the binary but no valid BitTorr settings.
+        Directory.CreateDirectory(homedir);
+        string settingsPath = Path.Combine(homedir, "settings.json");
+        if (!File.Exists(settingsPath))
+            File.Copy($"{modpath}/settings.json", settingsPath, false);
         #endregion
 
         #region gst-libs
