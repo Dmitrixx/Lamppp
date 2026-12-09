@@ -207,6 +207,7 @@ public class MainActivity extends Activity {
 
             addButton("Порт, версия и проверка TorrServer",true,()->editTorrentModuleSettings());
             addButton("Параметры BitTorrent • кэш и сеть",true,()->editTorrentEngineSettings());
+            addButton("Трекеры и ретрекеры",true,()->editTorrentTrackerSettings());
             addButton("Применить настройки • перезапустить Lampac",false,()->confirmRestartForConfig());
             gap(content,8);
             content.addView(text("НАСТРОЙКИ ДВИЖКА",12,Color.rgb(135,157,180),true));
@@ -288,6 +289,21 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
+    private EditText torrentNumberField(LinearLayout parent,String label,int value,String hint) {
+        parent.addView(text(label,13,Color.rgb(111,245,211),true));
+        EditText input = new EditText(this);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.GRAY);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(String.valueOf(value));
+        input.setHint(hint);
+        input.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        parent.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        gap(parent,8);
+        return input;
+    }
+
     private void editTorrentEngineSettings() {
         final LampacConfigStore store;
         final org.json.JSONObject settings;
@@ -330,6 +346,13 @@ public class MainActivity extends Activity {
         fields.addView(connections,new LinearLayout.LayoutParams(-1,-2));
         gap(fields,12);
 
+        EditText readAhead = torrentNumberField(fields,"Доля кэша перед головкой чтения, %",bitTorr.optInt("ReaderReadAHead",95),"5–100");
+        EditText preload = torrentNumberField(fields,"Предзагрузка кэша, %",bitTorr.optInt("PreloadCache",50),"0–100");
+        EditText disconnectTimeout = torrentNumberField(fields,"Тайм-аут отключения торрента, сек",bitTorr.optInt("TorrentDisconnectTimeout",180),"10–3600");
+        EditText downloadLimit = torrentNumberField(fields,"Ограничение загрузки, кБ/с (0 — без лимита)",bitTorr.optInt("DownloadRateLimit",0),"0");
+        EditText uploadLimit = torrentNumberField(fields,"Ограничение отдачи, кБ/с (0 — без лимита)",bitTorr.optInt("UploadRateLimit",0),"0");
+        EditText peersPort = torrentNumberField(fields,"Порт входящих пиров (0 — автоматически)",bitTorr.optInt("PeersListenPort",0),"0–65535");
+
         String[] keys = {
                 "DisableDHT","DisablePEX","DisableTCP","DisableUPNP","DisableUTP",
                 "DisableUpload","UseDisk","RemoveCacheOnDrop","ResponsiveMode",
@@ -369,12 +392,30 @@ public class MainActivity extends Activity {
             try {
                 int cacheMiB = Integer.parseInt(cache.getText().toString().trim());
                 int connectionLimit = Integer.parseInt(connections.getText().toString().trim());
+                int readAheadValue = Integer.parseInt(readAhead.getText().toString().trim());
+                int preloadValue = Integer.parseInt(preload.getText().toString().trim());
+                int timeoutValue = Integer.parseInt(disconnectTimeout.getText().toString().trim());
+                int downloadLimitValue = Integer.parseInt(downloadLimit.getText().toString().trim());
+                int uploadLimitValue = Integer.parseInt(uploadLimit.getText().toString().trim());
+                int peersPortValue = Integer.parseInt(peersPort.getText().toString().trim());
                 if(cacheMiB<16||cacheMiB>1024) throw new IllegalArgumentException("Кэш должен быть от 16 до 1024 MiB.");
                 if(connectionLimit<1||connectionLimit>200) throw new IllegalArgumentException("Лимит соединений должен быть от 1 до 200.");
+                if(readAheadValue<5||readAheadValue>100) throw new IllegalArgumentException("Доля кэша должна быть от 5 до 100%.");
+                if(preloadValue<0||preloadValue>100) throw new IllegalArgumentException("Предзагрузка должна быть от 0 до 100%.");
+                if(timeoutValue<10||timeoutValue>3600) throw new IllegalArgumentException("Тайм-аут должен быть от 10 до 3600 секунд.");
+                if(downloadLimitValue<0||downloadLimitValue>999999||uploadLimitValue<0||uploadLimitValue>999999)
+                    throw new IllegalArgumentException("Ограничение скорости должно быть от 0 до 999999 кБ/с.");
+                if(peersPortValue<0||peersPortValue>65535) throw new IllegalArgumentException("Порт пиров должен быть 0–65535.");
                 org.json.JSONObject updated = new org.json.JSONObject(settings.toString());
                 org.json.JSONObject updatedBitTorr = updated.getJSONObject("BitTorr");
                 updatedBitTorr.put("CacheSize",cacheMiB*1024L*1024L);
                 updatedBitTorr.put("ConnectionsLimit",connectionLimit);
+                updatedBitTorr.put("ReaderReadAHead",readAheadValue);
+                updatedBitTorr.put("PreloadCache",preloadValue);
+                updatedBitTorr.put("TorrentDisconnectTimeout",timeoutValue);
+                updatedBitTorr.put("DownloadRateLimit",downloadLimitValue);
+                updatedBitTorr.put("UploadRateLimit",uploadLimitValue);
+                updatedBitTorr.put("PeersListenPort",peersPortValue);
                 for(java.util.Map.Entry<String,Switch> item:toggles.entrySet())
                     updatedBitTorr.put(item.getKey(),item.getValue().isChecked());
                 store.saveTorrentEngineSettings(updated);
@@ -384,6 +425,112 @@ public class MainActivity extends Activity {
                         .putBoolean("torr_4k_profile_applied",true)
                         .apply();
                 Toast.makeText(this,"Настройки BitTorrent сохранены. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+            } catch(Exception error) {
+                Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
+    }
+
+    private void editTorrentTrackerSettings() {
+        final LampacConfigStore store;
+        final org.json.JSONObject settings;
+        final org.json.JSONObject bitTorr;
+        try {
+            store = new LampacConfigStore(this);
+            settings = store.getTorrentEngineSettings();
+            bitTorr = settings.getJSONObject("BitTorr");
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось открыть настройки трекеров: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        fields.addView(text("РЕЖИМ РЕТРЕКЕРОВ",12,Color.rgb(111,245,211),true));
+        String[] modes = {
+                "0 • Не добавлять ретрекеры",
+                "1 • Добавлять ретрекеры",
+                "2 • Удалять ретрекеры",
+                "3 • Заменять ретрекеры"
+        };
+        android.widget.Spinner mode = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                this,android.R.layout.simple_spinner_item,modes);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        mode.setAdapter(adapter);
+        int currentMode = bitTorr.optInt("RetrackersMode",1);
+        mode.setSelection(currentMode>=0&&currentMode<=3?currentMode:1);
+        fields.addView(mode);
+        fields.addView(text("Режим 1 обычно подходит для обычного просмотра. Режим 3 заменяет исходные ретрекеры списком TorrServer.",12,Color.rgb(164,178,196),false));
+        gap(fields,12);
+
+        fields.addView(text("ВНЕШНИЙ СПИСОК ТРЕКЕРОВ",12,Color.rgb(111,245,211),true));
+        EditText listUrl = new EditText(this);
+        listUrl.setTextColor(Color.WHITE);
+        listUrl.setHintTextColor(Color.GRAY);
+        listUrl.setSingleLine(true);
+        listUrl.setText(bitTorr.optString("TrackersListURL",""));
+        listUrl.setHint("https://example.org/trackers.txt");
+        listUrl.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(listUrl,new LinearLayout.LayoutParams(-1,-2));
+        fields.addView(text("Пустое поле использует встроенные зеркала TorrServer. Пользовательский URL проверяется первым, затем TorrServer пробует зеркала.",12,Color.rgb(164,178,196),false));
+        gap(fields,10);
+
+        fields.addView(text("СВОЙ СПИСОК ANNOUNCE-АДРЕСОВ",12,Color.rgb(111,245,211),true));
+        EditText trackers = new EditText(this);
+        trackers.setTextColor(Color.WHITE);
+        trackers.setHintTextColor(Color.GRAY);
+        trackers.setTextSize(13);
+        trackers.setGravity(Gravity.TOP|Gravity.START);
+        trackers.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        trackers.setTypeface(android.graphics.Typeface.MONOSPACE);
+        trackers.setMinLines(7);
+        trackers.setText(bitTorr.optString("DefaultTrackers",""));
+        trackers.setHint("http://tracker.example/announce\nudp://tracker.example:6969/announce");
+        trackers.setPadding(dp(10),dp(8),dp(10),dp(8));
+        trackers.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(trackers,new LinearLayout.LayoutParams(-1,-2));
+        fields.addView(text("Один адрес на строку. Поддерживаются http://, https://, udp://, ws:// и wss://. Пустой список оставляет стандартные значения TorrServer.",12,Color.rgb(164,178,196),false));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Трекеры и ретрекеры")
+                .setView(scroll)
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить",null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try {
+                String url = listUrl.getText().toString().trim();
+                String trackerText = trackers.getText().toString().replace("\\r","").trim();
+                if(!url.isEmpty()&&!url.matches("(?i)^https?://\\S+$"))
+                    throw new IllegalArgumentException("URL списка должен начинаться с http:// или https://.");
+                if(trackerText.length()>65536) throw new IllegalArgumentException("Список трекеров слишком большой (максимум 64 КБ).");
+                String[] rows = trackerText.isEmpty()?new String[0]:trackerText.split("\\n");
+                if(rows.length>300) throw new IllegalArgumentException("Допускается не более 300 announce-адресов.");
+                for(String row:rows) {
+                    String item=row.trim();
+                    if(item.isEmpty()) continue;
+                    if(item.length()>2048||!item.matches("(?i)^(https?|udp|wss?)://\\S+$"))
+                        throw new IllegalArgumentException("Некорректный announce-адрес: "+item);
+                }
+                org.json.JSONObject updated = new org.json.JSONObject(settings.toString());
+                org.json.JSONObject updatedBitTorr = updated.getJSONObject("BitTorr");
+                updatedBitTorr.put("RetrackersMode",mode.getSelectedItemPosition());
+                updatedBitTorr.put("TrackersListURL",url);
+                updatedBitTorr.put("DefaultTrackers",trackerText);
+                store.saveTorrentEngineSettings(updated);
+                prefs.edit()
+                        .putBoolean("config_restart_pending",true)
+                        .putBoolean("torr_4k_profile_applied",true)
+                        .apply();
+                Toast.makeText(this,"Список трекеров сохранён. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
                 dialog.dismiss();
             } catch(Exception error) {
                 Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
