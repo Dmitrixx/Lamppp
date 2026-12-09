@@ -661,9 +661,6 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             AladinNative.Diagnostic($"LEGACY_FILELIST_MISSING host={new Uri(linkHost).Host}");
             return null;
         }
-            AladinNative.Diagnostic($"LEGACY_FILELIST_MISSING host={new Uri(linkHost).Host}");
-            return null;
-        }
 
         string actId = null;
         try
