@@ -346,6 +346,18 @@ public class MainActivity extends Activity {
         fields.addView(connections,new LinearLayout.LayoutParams(-1,-2));
         gap(fields,12);
 
+        fields.addView(text("ПАПКА ДИСКОВОГО КЭША",12,Color.rgb(111,245,211),true));
+        EditText savePath = new EditText(this);
+        savePath.setTextColor(Color.WHITE);
+        savePath.setHintTextColor(Color.GRAY);
+        savePath.setSingleLine(true);
+        savePath.setText(bitTorr.optString("TorrentsSavePath",""));
+        savePath.setHint("Например: /opt/lampac/data/ts/cache");
+        savePath.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        fields.addView(savePath,new LinearLayout.LayoutParams(-1,-2));
+        fields.addView(text("Для UseDisk нужна существующая или доступная для создания папка в файловой системе Debian PRoot. Пустой путь отключает дисковый кэш.",12,Color.rgb(164,178,196),false));
+        gap(fields,12);
+
         EditText readAhead = torrentNumberField(fields,"Доля кэша перед головкой чтения, %",bitTorr.optInt("ReaderReadAHead",95),"5–100");
         EditText preload = torrentNumberField(fields,"Предзагрузка кэша, %",bitTorr.optInt("PreloadCache",50),"0–100");
         EditText disconnectTimeout = torrentNumberField(fields,"Тайм-аут отключения торрента, сек",bitTorr.optInt("TorrentDisconnectTimeout",180),"10–3600");
@@ -398,6 +410,7 @@ public class MainActivity extends Activity {
                 int downloadLimitValue = Integer.parseInt(downloadLimit.getText().toString().trim());
                 int uploadLimitValue = Integer.parseInt(uploadLimit.getText().toString().trim());
                 int peersPortValue = Integer.parseInt(peersPort.getText().toString().trim());
+                String savePathValue = savePath.getText().toString().trim();
                 if(cacheMiB<16||cacheMiB>1024) throw new IllegalArgumentException("Кэш должен быть от 16 до 1024 MiB.");
                 if(connectionLimit<1||connectionLimit>200) throw new IllegalArgumentException("Лимит соединений должен быть от 1 до 200.");
                 if(readAheadValue<5||readAheadValue>100) throw new IllegalArgumentException("Доля кэша должна быть от 5 до 100%.");
@@ -406,6 +419,9 @@ public class MainActivity extends Activity {
                 if(downloadLimitValue<0||downloadLimitValue>999999||uploadLimitValue<0||uploadLimitValue>999999)
                     throw new IllegalArgumentException("Ограничение скорости должно быть от 0 до 999999 кБ/с.");
                 if(peersPortValue<0||peersPortValue>65535) throw new IllegalArgumentException("Порт пиров должен быть 0–65535.");
+                if(savePathValue.length()>4096) throw new IllegalArgumentException("Путь к дисковому кэшу слишком длинный.");
+                if(toggles.get("UseDisk").isChecked() && (savePathValue.isEmpty() || !savePathValue.startsWith("/")))
+                    throw new IllegalArgumentException("Для дискового кэша укажите абсолютный путь внутри Debian PRoot.");
                 org.json.JSONObject updated = new org.json.JSONObject(settings.toString());
                 org.json.JSONObject updatedBitTorr = updated.getJSONObject("BitTorr");
                 updatedBitTorr.put("CacheSize",cacheMiB*1024L*1024L);
@@ -416,6 +432,7 @@ public class MainActivity extends Activity {
                 updatedBitTorr.put("DownloadRateLimit",downloadLimitValue);
                 updatedBitTorr.put("UploadRateLimit",uploadLimitValue);
                 updatedBitTorr.put("PeersListenPort",peersPortValue);
+                updatedBitTorr.put("TorrentsSavePath",savePathValue);
                 for(java.util.Map.Entry<String,Switch> item:toggles.entrySet())
                     updatedBitTorr.put(item.getKey(),item.getValue().isChecked());
                 store.saveTorrentEngineSettings(updated);
