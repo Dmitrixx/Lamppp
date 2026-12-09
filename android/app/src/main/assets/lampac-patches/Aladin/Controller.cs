@@ -477,7 +477,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
         List<StreamQualityDto> streams = null;
 
-        string streamOrigin = string.IsNullOrEmpty(init.linkhost) ? "https://scalp-as.stloadi.live" : init.linkhost.TrimEnd('/');
+        string streamOrigin = !string.IsNullOrEmpty(data.linkHost) ? data.linkHost.TrimEnd('/') : (string.IsNullOrEmpty(init.linkhost) ? "https://scalp-as.stloadi.live" : init.linkhost.TrimEnd('/'));
         string edgeHash = AladinGuard.GetLiveToken(streamOrigin) ?? AladinSessionManager.GetGlobalEdgeHash();
 
         var streamHeaders = HeadersModel.Init(
@@ -560,44 +560,107 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
 async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, short e, long kinopoisk_id, string imdb_id)
     {
-        string linkHost = string.IsNullOrEmpty(init.linkhost) ? "https://scalp-as.stloadi.live" : init.linkhost.TrimEnd('/');
         string token = string.IsNullOrEmpty(init.token) ? init.secret_token : init.token;
         if (string.IsNullOrEmpty(token))
             return null;
 
+        var hosts = new List<string>();
+        void AddHost(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return;
+
+            string candidate = value.Trim().TrimEnd('/');
+            if (!candidate.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                candidate = "https://" + candidate;
+
+            if (!hosts.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+                hosts.Add(candidate);
+        }
+
+        if (init.linkhosts != null)
+        {
+            foreach (string candidate in init.linkhosts)
+                AddHost(candidate);
+        }
+
+        AddHost(init.linkhost);
+        AddHost("https://polynoy-as.stravers.live");
+        AddHost("https://wind-as.stravers.live");
+        AddHost("https://scalp-as.stloadi.live");
+        AddHost("https://quadrillion-as.allarknow.online");
+        AddHost("https://Aport-as.allarknow.online");
+
+        foreach (string linkHost in hosts)
+        {
+            try
+            {
+                var resolved = await ResolveBnsiStreamFromHost(linkHost, token, token_movie, t, s, e, kinopoisk_id, imdb_id);
+                if (resolved != null)
+                    return resolved;
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex,
+                    "Aladin legacy host attempt failed: host {Host}, translation {Translation}, season {Season}, episode {Episode}",
+                    new Uri(linkHost).Host, t, s, e);
+            }
+        }
+
+        AladinNative.Diagnostic($"LEGACY_NO_HOST translation={t} season={s} episode={e} hosts={hosts.Count}");
+        return null;
+    }
+
+    async Task<DirectData> ResolveBnsiStreamFromHost(string linkHost, string token, string token_movie, string t, int s, short e, long kinopoisk_id, string imdb_id)
+    {
         var pUri = new System.Text.StringBuilder();
-        pUri.Append($"{linkHost}/?token={token}");
+        pUri.Append($"{linkHost}/?token={Uri.EscapeDataString(token)}");
         if (!string.IsNullOrEmpty(token_movie))
-            pUri.Append($"&token_movie={token_movie}");
+            pUri.Append($"&token_movie={Uri.EscapeDataString(token_movie)}");
         else if (kinopoisk_id > 0)
             pUri.Append($"&kp={kinopoisk_id}");
         else if (!string.IsNullOrEmpty(imdb_id))
-            pUri.Append($"&imdb={imdb_id}");
+            pUri.Append($"&imdb={Uri.EscapeDataString(imdb_id)}");
 
         if (s > 0) pUri.Append($"&season={s}");
         if (e > 0) pUri.Append($"&episode={e}");
-        if (!string.IsNullOrEmpty(t)) pUri.Append($"&translation={t}");
+        if (!string.IsNullOrEmpty(t)) pUri.Append($"&translation={Uri.EscapeDataString(t)}");
 
         string playerUrl = pUri.ToString();
+        const string userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
         var playerHeaders = HeadersModel.Init(
-            ("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"),
-            ("Referer", $"{linkHost}/")
+            ("User-Agent", userAgent),
+            ("Referer", init.referer ?? $"{linkHost}/"),
+            ("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""),
+            ("sec-ch-ua-mobile", "?0"),
+            ("sec-ch-ua-platform", "\"Linux\""),
+            ("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
         );
 
+        AladinNative.Diagnostic($"LEGACY_PLAYER_GET host={new Uri(linkHost).Host} translation={t} season={s} episode={e}");
         string html = await httpHydra.Get(playerUrl, safety: true, addheaders: playerHeaders);
         if (string.IsNullOrEmpty(html))
+        {
+            AladinNative.Diagnostic($"LEGACY_PLAYER_EMPTY host={new Uri(linkHost).Host}");
             return null;
+        }
 
-        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
+        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']viewporti[""']\\s+content=[""']([^""']+)[""']");
         if (!vpMatch.Success)
+        {
+            AladinNative.Diagnostic($"LEGACY_VIEWPORT_MISSING host={new Uri(linkHost).Host}");
             return null;
+        }
         string viewporti = vpMatch.Groups[1].Value;
 
-        var flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\('([^']+)'\);");
+        var flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\\s*=\\s*JSON\\.parse\\('([^']+)'\\);");
         if (!flMatch.Success)
-            flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\(""([^""]+)""\);");
+            flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\\s*=\\s*JSON\\.parse\\(""""([^""""]+)""""\\);");
         if (!flMatch.Success)
+        {
+            AladinNative.Diagnostic($"LEGACY_FILELIST_MISSING host={new Uri(linkHost).Host}");
             return null;
+        }
 
         string actId = null;
         try
@@ -645,35 +708,46 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Aladin fileList parse failed for host {Host}", new Uri(linkHost).Host);
+        }
 
         if (string.IsNullOrEmpty(actId))
+        {
+            AladinNative.Diagnostic($"LEGACY_ACTID_MISSING host={new Uri(linkHost).Host}");
             return null;
+        }
 
         string borth = AladinBorth.Compute(viewporti);
         string postUrl = $"{linkHost}/bnsi/movies/{actId}";
-
         var bnsiHeaders = HeadersModel.Init(
-            ("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"),
+            ("User-Agent", userAgent),
             ("Origin", linkHost),
             ("Referer", playerUrl),
             ("Borth", borth),
             ("Accept", "application/json, text/plain, */*"),
             ("X-Requested-With", "XMLHttpRequest"),
-            ("Content-Type", "application/x-www-form-urlencoded")
+            ("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8"),
+            ("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""),
+            ("sec-ch-ua-mobile", "?0"),
+            ("sec-ch-ua-platform", "\"Linux\""),
+            ("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
         );
 
         string audioParam = string.IsNullOrEmpty(t) ? "66" : t;
-        string postData = $"token={token}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={audioParam}";
+        string postData = $"token={Uri.EscapeDataString(token)}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={Uri.EscapeDataString(audioParam)}";
+
+        AladinNative.Diagnostic($"LEGACY_BNSI_POST host={new Uri(linkHost).Host} act={actId} translation={t} season={s} episode={e}");
+        var bnsiResp = await httpHydra.Post<BnsiResponse>(postUrl, postData, safety: true, addheaders: bnsiHeaders);
+        bool hasHls = bnsiResp?.hlsSource != null && bnsiResp.hlsSource.Count > 0;
+        AladinNative.Diagnostic($"LEGACY_BNSI_RESULT host={new Uri(linkHost).Host} hasHls={hasHls}");
 
         Serilog.Log.Information(
-            "Aladin legacy request: POST BNSI, host {Host}, act {ActId}, translation {Translation}, season {Season}, episode {Episode}",
-            new Uri(linkHost).Host, actId, t, s, e);
-        var bnsiResp = await httpHydra.Post<BnsiResponse>(postUrl, postData, safety: true, addheaders: bnsiHeaders);
-        Serilog.Log.Information(
             "Aladin legacy response: POST BNSI, host {Host}, playable HLS {HasHls}",
-            new Uri(linkHost).Host, bnsiResp?.hlsSource != null && bnsiResp.hlsSource.Count > 0);
-        if (bnsiResp?.hlsSource == null || bnsiResp.hlsSource.Count == 0)
+            new Uri(linkHost).Host, hasHls);
+
+        if (!hasHls)
         {
             string dynamicBorth = await AladinBorth.ComputeFromHtmlAsync(html, viewporti, linkHost);
             if (!string.IsNullOrEmpty(dynamicBorth) && dynamicBorth != borth)
@@ -681,20 +755,22 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
                 bnsiHeaders.RemoveAll(x => x.name == "Borth");
                 bnsiHeaders.Add(new HeadersModel("Borth", dynamicBorth));
                 bnsiResp = await httpHydra.Post<BnsiResponse>(postUrl, postData, safety: true, addheaders: bnsiHeaders);
+                hasHls = bnsiResp?.hlsSource != null && bnsiResp.hlsSource.Count > 0;
+                AladinNative.Diagnostic($"LEGACY_BNSI_DYNAMIC_BORTH host={new Uri(linkHost).Host} hasHls={hasHls}");
             }
         }
 
-        if (bnsiResp?.hlsSource == null || bnsiResp.hlsSource.Count == 0)
+        if (!hasHls)
             return null;
 
         if (!string.IsNullOrEmpty(bnsiResp.pnr) && !string.IsNullOrEmpty(bnsiResp.pnk))
-        {
             AladinSessionManager.GetOrCreate(bnsiResp.pnr, bnsiResp.pnk, linkHost);
-        }
+
         _ = Task.Run(() => AladinGuard.ForHost(linkHost).GetTokenAsync());
 
         return new DirectData
         {
+            linkHost = linkHost,
             file = new FileData
             {
                 hlsSource = bnsiResp.hlsSource,
