@@ -49,11 +49,6 @@ public final class LampacRuntimeService extends Service {
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
     private static final String LAMPAC_SHA256 = "4b90674cf1b50cd1e7bb138e7015b0974ef5e41ab92a2077b46110dc50acf5a7";
     private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.1/lampac-nextgen.zip";
-    private static final String ALADIN_CURL_VERSION = "2.3.2";
-    private static final String ALADIN_CURL_URL = "https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.arm-linux-gnueabihf.tar.gz";
-    private static final String ALADIN_CURL_SHA256 = "1cc6b1a140cbcfdf96ab8d889be5b9780fe5871853b6142f9f30e9f589d6eb32";
-    private static final String ALADIN_SHIM_SHA256 = "8bd5cbf01105115d95fba7fe73af56f20e72e481bcddb6e77b6b5a353213e9c1";
-    private static final long MAX_ALADIN_CURL_ARCHIVE = 32L * 1024L * 1024L;
     private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final String DOTNET_VERSION = "10.0.15";
     private static final String DOTNET_ARM32_SHA512 = "487a707e8e16080424e239fb8eeabccaa9d91a520197322d28de8d1dc15ed21edcce2de15f77ee8fa776e27f14708afdc5fa2dfabc75cef459872197de60a589";
@@ -114,7 +109,6 @@ public final class LampacRuntimeService extends Service {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
             tryUpdateLampac(host, launcher, true);
             installTorrServerPatch(host, launcher);
-            installAladinPatch(host, launcher);
             applyTorrServer4kProfile(host);
             startServer(launcher);
             return;
@@ -176,7 +170,6 @@ public final class LampacRuntimeService extends Service {
         finally { lampac.delete(); guestLampac.delete(); }
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
         installTorrServerPatch(host, launcher);
-        installAladinPatch(host, launcher);
         applyTorrServer4kProfile(host);
         publish("Lampac установлен. Запускаем локальный сервер…");
         startServer(launcher);
@@ -192,7 +185,6 @@ public final class LampacRuntimeService extends Service {
         ProotLauncher launcher = new ProotLauncher(host);
         tryUpdateLampac(host, launcher, false);
         installTorrServerPatch(host, launcher);
-        installAladinPatch(host, launcher);
         applyTorrServer4kProfile(host);
         startServer(launcher);
     }
@@ -305,176 +297,6 @@ public final class LampacRuntimeService extends Service {
         return null;
     }
 
-    private void copyAssetToFile(String assetName, File target) throws IOException {
-        File parent = target.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs())
-            throw new IOException("Не удалось создать каталог временных файлов Aladin.");
-        try (InputStream input = getAssets().open(assetName);
-             FileOutputStream output = new FileOutputStream(target, false)) {
-            byte[] buffer = new byte[16 * 1024];
-            int count;
-            while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
-            output.flush();
-            output.getFD().sync();
-        }
-    }
-
-    private void deleteTree(File file) {
-        if (file == null || !file.exists()) return;
-        File[] children = file.listFiles();
-        if (children != null) for (File child : children) deleteTree(child);
-        if (!file.delete()) Log.w(TAG, "Unable to remove temporary path: " + file.getName());
-    }
-
-    /**
-     * Experimental ARMHF native TLS client for Aladin. The upstream native patch is
-     * pinned to Lampac 1.93.0; the legacy resolver remains in the module as fallback.
-     * Native download/installation is best-effort and must never prevent Lampac startup.
-     */
-    private void installAladinPatch(ProjectorProotHost host, ProotLauncher launcher) {
-        String installedVersion = getSharedPreferences("lampac_haku", MODE_PRIVATE)
-                .getString("lampac_version", LAMPAC_VERSION);
-        if (!"1.93.0".equals(installedVersion)) {
-            publish("Патч Aladin пропущен: требуется Lampac 1.93.0; используется штатный модуль.");
-            return;
-        }
-        if (!host.isArm32Process()) {
-            publish("Нативный Aladin пропущен: эта библиотека предназначена для ARMHF.");
-            return;
-        }
-
-        File stageDir = new File(host.cacheDir, "aladin-patch");
-        File archive = new File(host.cacheDir, "libcurl-impersonate-armhf.tar.gz");
-        boolean nativeReady = false;
-        try {
-            String[] files = {
-                    "AladinBorth.cs", "AladinBrowser.cs", "AladinHls.cs", "AladinNative.cs",
-                    "Controller.cs", "CurlClient.cs", "Model.cs", "ModInit.cs", "ModuleConf.cs",
-                    "native/curl_shim.c", "manifest.json"
-            };
-            for (String name : files)
-                copyAssetToFile("lampac-patches/Aladin/" + name, new File(stageDir, name));
-
-            // PRoot's guest /tmp is rootfs/tmp; TMPDIR only controls PRoot's own
-            // loader cache and does not expose Android's cacheDir inside Debian.
-            // Copy every staged source file into the guest filesystem explicitly.
-            File guestStageDir = new File(host.rootfsDir, "tmp/aladin-patch");
-            deleteTree(guestStageDir);
-            if (!guestStageDir.mkdirs())
-                throw new IOException("Не удалось подготовить временный каталог Aladin внутри Debian.");
-            for (String name : files) {
-                File source = new File(stageDir, name);
-                File target = new File(guestStageDir, name);
-                copyFile(source, target);
-            }
-
-            File coreForNative = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
-            File nativeDir = new File(coreForNative == null
-                    ? new File(host.rootfsDir, "opt/lampac") : coreForNative.getParentFile(), "native");
-            File nativeLib = new File(nativeDir, "libcurl-impersonate.so.4.8.0");
-            File nativeShim = new File(nativeDir, "libaladin_curl_shim.so");
-            if (nativeLib.isFile() && nativeShim.isFile()) {
-                nativeReady = true;
-            } else {
-                File shim = new File(stageDir, "native/libaladin_curl_shim.so");
-                try {
-                    File shimBase64 = new File(stageDir, "native/libaladin_curl_shim.so.b64");
-                    copyAssetToFile("lampac-patches/Aladin/native/libaladin_curl_shim.so.b64", shimBase64);
-                    byte[] encodedShim = java.nio.file.Files.readAllBytes(shimBase64.toPath());
-                    byte[] decodedShim = android.util.Base64.decode(encodedShim, android.util.Base64.DEFAULT);
-                    if (decodedShim.length < 512 || decodedShim.length > 64 * 1024)
-                        throw new IOException("Некорректный размер ARMHF Aladin shim.");
-                    String shimHash = hex(MessageDigest.getInstance("SHA-256").digest(decodedShim));
-                    if (!ALADIN_SHIM_SHA256.equals(shimHash))
-                        throw new IOException("Контрольная сумма ARMHF Aladin shim не совпала.");
-                    try (FileOutputStream shimOutput = new FileOutputStream(shim, false)) {
-                        shimOutput.write(decodedShim);
-                        shimOutput.flush();
-                        shimOutput.getFD().sync();
-                    }
-                    // The installer runs inside Debian, so stage the decoded ARMHF
-                    // shim in the guest rootfs rather than relying on Android paths.
-                    copyFile(shim, new File(guestStageDir, "native/libaladin_curl_shim.so"));
-                    shimBase64.delete();
-                    publish("Загружаем нативный TLS-клиент Aladin ARMHF…");
-                    File downloadedCurl = downloadVerified(ALADIN_CURL_URL, archive, "SHA-256", ALADIN_CURL_SHA256, MAX_ALADIN_CURL_ARCHIVE);
-                    copyFile(downloadedCurl, new File(host.rootfsDir, "tmp/libcurl-impersonate-armhf.tar.gz"));
-                    String nativeInstall = "set -e; arch=$(dpkg --print-architecture); "
-                            + "if [ \"$arch\" != armhf ]; then echo \"Unsupported Debian architecture: $arch\"; exit 42; fi; "
-                            + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; server_dir=$(dirname \"$core\"); native_dir=\"$server_dir/native\"; "
-                            + "mkdir -p \"$native_dir\" /tmp/aladin-patch/native; "
-                            + "tar -xzf /tmp/libcurl-impersonate-armhf.tar.gz -C /tmp/aladin-patch/native libcurl-impersonate.so.4.8.0; "
-                            + "install -m 0755 /tmp/aladin-patch/native/libcurl-impersonate.so.4.8.0 \"$native_dir/libcurl-impersonate.so.4.8.0\"; "
-                            + "install -m 0755 /tmp/aladin-patch/native/libaladin_curl_shim.so \"$native_dir/libaladin_curl_shim.so\"; "
-                            + "ln -sfn libcurl-impersonate.so.4.8.0 \"$native_dir/libcurl-impersonate.so.4\"; "
-                            + "if command -v ldd >/dev/null 2>&1; then missing=$(ldd \"$native_dir/libcurl-impersonate.so.4.8.0\" 2>&1 | grep 'not found' || true); "
-                            + "if [ -n \"$missing\" ]; then echo \"Missing Aladin native dependencies:\"; echo \"$missing\"; rm -f \"$native_dir/libcurl-impersonate.so.4.8.0\" \"$native_dir/libcurl-impersonate.so.4\" \"$native_dir/libaladin_curl_shim.so\"; exit 43; fi; fi; "
-                            + "printf '%s\\n' '" + ALADIN_CURL_VERSION + "' > \"$native_dir/.haku-aladin-version\"; "
-                            + "test -s \"$native_dir/libcurl-impersonate.so.4.8.0\"; "
-                            + "test -s \"$native_dir/libaladin_curl_shim.so\"";
-                    int nativeCode = runAsRoot(launcher, nativeInstall);
-                    nativeReady = nativeCode == 0;
-                    if (!nativeReady) Log.w(TAG, "Aladin ARMHF native install returned " + nativeCode + "; legacy fallback remains enabled");
-                } catch (Exception nativeError) {
-                    Log.w(TAG, "Aladin native library unavailable; legacy fallback remains enabled", nativeError);
-                } finally {
-                    archive.delete();
-                }
-            }
-
-            StringBuilder install = new StringBuilder("set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
-                    + "test -n \"$core\"; server_dir=$(dirname \"$core\"); "
-                    + "if [ -d \"$server_dir/module/OnlineRUS/Aladin\" ]; then module_dir=\"$server_dir/module/OnlineRUS/Aladin\"; "
-                    + "elif [ -d \"$server_dir/Modules/OnlineRUS/Aladin\" ]; then module_dir=\"$server_dir/Modules/OnlineRUS/Aladin\"; "
-                    + "else module_dir=\"$server_dir/module/OnlineRUS/Aladin\"; fi; "
-                    + "mkdir -p \"$(dirname \"$module_dir\")\"; new_dir=\"$module_dir.haku-new\"; backup_dir=\"$module_dir.haku-backup\"; "
-                    + "if [ ! -d \"$module_dir\" ] && [ -d \"$backup_dir\" ]; then mv \"$backup_dir\" \"$module_dir\"; fi; "
-                    + "rm -rf \"$new_dir\"; if [ -d \"$module_dir\" ]; then cp -a \"$module_dir\" \"$new_dir\"; else mkdir -p \"$new_dir\"; fi; "
-                    + "mkdir -p \"$new_dir/native\"; ");
-            String[] overlayFiles = {
-                    "AladinBorth.cs", "AladinBrowser.cs", "AladinHls.cs", "AladinNative.cs",
-                    "Controller.cs", "CurlClient.cs", "Model.cs", "ModInit.cs", "ModuleConf.cs",
-                    "native/curl_shim.c"
-            };
-            for (String name : overlayFiles)
-                install.append("cp /tmp/aladin-patch/").append(name).append(" \"$new_dir/").append(name).append("\"; ");
-            install.append("cp /tmp/aladin-patch/manifest.json \"$new_dir/manifest.json\"; ")
-                    .append("rm -rf \"$backup_dir\"; ")
-                    .append("if [ -d \"$module_dir\" ]; then mv \"$module_dir\" \"$backup_dir\"; fi; ")
-                    .append("if mv \"$new_dir\" \"$module_dir\"; then rm -rf \"$backup_dir\"; ")
-                    .append("else if [ -d \"$backup_dir\" ]; then mv \"$backup_dir\" \"$module_dir\"; fi; exit 44; fi; ")
-                    .append("rm -rf /tmp/aladin-patch; ");
-            int patchCode = runAsRoot(launcher, install.toString());
-            if (patchCode != 0) throw new IOException("Не удалось атомарно установить исходники Aladin (код " + patchCode + ").");
-            // Host-side marker confirms that Android diagnostics and the PRoot guest share /tmp.
-            try {
-                File diagnostics = new File(host.rootfsDir, "tmp/aladin-diagnostics.log");
-                File diagnosticsDir = diagnostics.getParentFile();
-                if (diagnosticsDir != null && !diagnosticsDir.isDirectory()) diagnosticsDir.mkdirs();
-                String marker = "[ALADIN-INSTALL] " + java.time.Instant.now().toString()
-                        + " patch=installed nativeReady=" + nativeReady + System.lineSeparator();
-                try (FileOutputStream output = new FileOutputStream(diagnostics, true)) {
-                    output.write(marker.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    output.flush();
-                    output.getFD().sync();
-                }
-            } catch (Exception diagnosticError) {
-                Log.w(TAG, "Could not write Aladin install diagnostic marker", diagnosticError);
-            }
-            publish(nativeReady
-                    ? "Aladin: ARMHF TLS-клиент установлен; старый способ сохранён как резервный."
-                    : "Aladin: исходники обновлены; нативный TLS недоступен, будет использован резервный способ.");
-        } catch (Exception error) {
-            Log.w(TAG, "Aladin patch was not applied; keeping the original module where possible", error);
-            publish("Патч Aladin не применён; Lampac продолжит запуск со штатным модулем: " + safe(error.getMessage()));
-        } finally {
-            archive.delete();
-            deleteTree(stageDir);
-            deleteTree(new File(host.rootfsDir, "tmp/aladin-patch"));
-            new File(host.rootfsDir, "tmp/libcurl-impersonate-armhf.tar.gz").delete();
-        }
-    }
-
     private void installTorrServerPatch(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
         File staged = new File(host.cacheDir, "torrserver-ModInit.cs");
         try (InputStream input = getAssets().open("lampac-patches/TorrServer/ModInit.cs");
@@ -505,7 +327,7 @@ public final class LampacRuntimeService extends Service {
      */
     private void applyTorrServer4kProfile(ProjectorProotHost host) throws Exception {
         android.content.SharedPreferences prefs = getSharedPreferences("lampac_haku", MODE_PRIVATE);
-        if (prefs.getBoolean("torr_4k_profile_applied", false)) return;
+        boolean applyProfile = !prefs.getBoolean("torr_4k_profile_applied", false);
 
         File core = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
         if (core == null) return;
@@ -515,18 +337,72 @@ public final class LampacRuntimeService extends Service {
             throw new IOException("Не удалось создать каталог настроек TorrServer.");
         }
         File settings = new File(dataDir, "settings.json");
-        if (!settings.isFile()) {
-            File template = new File(serverDir, "module/TorrServer/settings.json");
-            if (!template.isFile()) template = new File(serverDir, "Modules/TorrServer/settings.json");
-            if (template.isFile()) copyFile(template, settings);
+        File template = new File(serverDir, "module/TorrServer/settings.json");
+        if (!template.isFile()) template = new File(serverDir, "Modules/TorrServer/settings.json");
+        if (!template.isFile()) {
+            Log.w(TAG, "TorrServer settings template was not found; leaving its configuration untouched");
+            return;
         }
-        if (!settings.isFile()) return;
 
-        JSONObject root = new JSONObject(new String(
-                java.nio.file.Files.readAllBytes(settings.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8));
+        JSONObject root;
+        try {
+            if (!settings.isFile()) copyFile(template, settings);
+            root = new JSONObject(new String(java.nio.file.Files.readAllBytes(settings.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception invalidSettings) {
+            File backup = new File(dataDir, "settings.json.android-invalid-backup");
+            if (settings.isFile() && !backup.isFile()) copyFile(settings, backup);
+            copyFile(template, settings);
+            root = new JSONObject(new String(java.nio.file.Files.readAllBytes(settings.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            Log.w(TAG, "Invalid TorrServer settings were backed up and restored from the stock template", invalidSettings);
+        }
+
         JSONObject bt = root.optJSONObject("BitTorr");
-        if (bt == null) return;
+        if (bt == null) {
+            java.util.Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if ("BitTorr".equalsIgnoreCase(key) || "BitTorrent".equalsIgnoreCase(key)) {
+                    bt = root.optJSONObject(key);
+                    break;
+                }
+            }
+        }
+        if (bt == null) {
+            File backup = new File(dataDir, "settings.json.android-invalid-backup");
+            if (settings.isFile() && !backup.isFile()) copyFile(settings, backup);
+            JSONObject defaults = new JSONObject(new String(java.nio.file.Files.readAllBytes(template.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            bt = defaults.optJSONObject("BitTorr");
+            if (bt == null) throw new IOException("В штатном шаблоне TorrServer отсутствует секция BitTorr.");
+            root.put("BitTorr", new JSONObject(bt.toString()));
+            writeTorrentSettingsAtomically(settings, root);
+            bt = root.getJSONObject("BitTorr");
+            publish("Настройки TorrServer восстановлены из штатного шаблона.");
+        } else {
+            root.put("BitTorr", bt);
+        }
+
+        JSONObject defaults = new JSONObject(new String(java.nio.file.Files.readAllBytes(template.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8)).optJSONObject("BitTorr");
+        if (defaults != null) {
+            java.util.Iterator<String> keys = defaults.keys();
+            boolean changed = false;
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (!bt.has(key)) {
+                    bt.put(key, defaults.get(key));
+                    changed = true;
+                }
+            }
+            if (changed) {
+                root.put("BitTorr", bt);
+                writeTorrentSettingsAtomically(settings, root);
+            }
+        }
+
+        if (!applyProfile) return;
 
         long cacheSize = bt.optLong("CacheSize", 100663296L);
         int readAhead = bt.optInt("ReaderReadAHead", 83);
@@ -547,10 +423,15 @@ public final class LampacRuntimeService extends Service {
         bt.put("UseDisk", false);
         bt.put("ResponsiveMode", true);
         root.put("BitTorr", bt);
+        writeTorrentSettingsAtomically(settings, root);
+        prefs.edit().putBoolean("torr_4k_profile_applied", true).apply();
+        publish("Профиль TorrServer для 4K применён • кэш 128 МБ, предварительная загрузка 50%.");
+    }
 
+    private void writeTorrentSettingsAtomically(File settings, JSONObject root) throws IOException {
         File temp = new File(settings.getAbsolutePath() + ".tmp");
         try (FileOutputStream output = new FileOutputStream(temp, false)) {
-            output.write(root.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.write((root.toString(2) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             output.flush();
             output.getFD().sync();
         }
@@ -560,10 +441,8 @@ public final class LampacRuntimeService extends Service {
         }
         if (!temp.renameTo(settings)) {
             temp.delete();
-            throw new IOException("Не удалось сохранить профиль TorrServer.");
+            throw new IOException("Не удалось атомарно сохранить настройки TorrServer.");
         }
-        prefs.edit().putBoolean("torr_4k_profile_applied", true).apply();
-        publish("Профиль TorrServer для 4K применён • кэш 128 МБ, предварительная загрузка 50%.");
     }
 
     private synchronized void acquireCpuWakeLock() {
@@ -587,18 +466,6 @@ public final class LampacRuntimeService extends Service {
         } catch (Exception error) {
             Log.w(TAG, "Unable to release CPU wake lock", error);
         }
-    }
-
-    private void applyAladinProxyCompatibilityPatch(ProotLauncher launcher) throws Exception {
-        // Keep large Aladin CDN headers out of the /proxy URL. This is the
-        // upstream forceMd5 fix for the 414 URI Too Long failure.
-        String command = "set -e; f=$(find /opt/lampac -type f -path '*/Aladin/Controller.cs' -print -quit); "
-                + "if [ -n \"$f\" ]; then "
-                + "if grep -q 'HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true)' \"$f\"; then "
-                + "sed -i 's/HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true)/HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true, forceMd5: true)/' \"$f\"; "
-                + "fi; fi";
-        int code = runAsRoot(launcher, command);
-        if (code != 0) throw new IOException("Не удалось применить совместимость Aladin (код " + code + ").");
     }
 
     private void startServer(ProotLauncher launcher) throws Exception {
@@ -631,7 +498,6 @@ public final class LampacRuntimeService extends Service {
     }
 
     private void startServerOnce(ProotLauncher launcher) throws Exception {
-        applyAladinProxyCompatibilityPatch(launcher);
         // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
         // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
         String disableGst = "set -e; cfg=$(find /opt/lampac -type f -name init.conf -print -quit); test -n $cfg; "
