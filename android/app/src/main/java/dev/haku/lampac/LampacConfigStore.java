@@ -139,6 +139,10 @@ final class LampacConfigStore {
     }
 
 
+    boolean hasModule(String name) {
+        return findModuleDirectory(modulesDir, name, 0) != null;
+    }
+
     boolean isModuleEnabled(String name) throws IOException, JSONException {
         for (Entry entry : list(false)) if (entry.name.equals(name)) return entry.enabled;
         return false;
@@ -241,7 +245,7 @@ final class LampacConfigStore {
             throw new IOException("Не удалось создать каталог данных TorrServer.");
         File backup = new File(parent, "settings.json.android-backup");
         File tmp = new File(parent, "settings.json.android-tmp");
-        byte[] data = (settings.toString(2) + "\\n").getBytes(StandardCharsets.UTF_8);
+        byte[] data = (settings.toString(2) + "\n").getBytes(StandardCharsets.UTF_8);
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(data);
             out.getFD().sync();
