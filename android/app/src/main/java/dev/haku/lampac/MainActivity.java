@@ -378,7 +378,11 @@ public class MainActivity extends Activity {
                 for(java.util.Map.Entry<String,Switch> item:toggles.entrySet())
                     updatedBitTorr.put(item.getKey(),item.getValue().isChecked());
                 store.saveTorrentEngineSettings(updated);
-                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                // Preserve user-selected TorrServer values instead of applying the automatic first-run 4K profile.
+                prefs.edit()
+                        .putBoolean("config_restart_pending",true)
+                        .putBoolean("torr_4k_profile_applied",true)
+                        .apply();
                 Toast.makeText(this,"Настройки BitTorrent сохранены. Перезапустите Lampac для применения.",Toast.LENGTH_LONG).show();
                 dialog.dismiss();
             } catch(Exception error) {
