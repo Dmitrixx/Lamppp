@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
             content.addView(text("НАСТРОЙКИ ДВИЖКА",12,Color.rgb(135,157,180),true));
             content.addView(text("Размер кэша задаётся в MiB, лимит соединений — числом одновременных пиров. Можно отдельно отключить DHT, PEX, UPnP, UTP и отдачу. Не увеличивайте кэш без необходимости: он расходует оперативную память проектора.",13,Color.rgb(164,178,196),false));
             gap(content,8);
-            content.addView(text("Файл параметров: data/ts/settings.json. Перед сохранением создаётся резервная копия settings.json.android-backup. Новые значения применяются после перезапуска TorrServer/Lampac.",12,Color.rgb(164,178,196),false));
+            content.addView(text("Файл параметров: data/ts/settings.json. Если settings.json уже существует, перед заменой создаётся резервная копия settings.json.android-backup. Новые значения применяются после перезапуска TorrServer/Lampac.",12,Color.rgb(164,178,196),false));
         } catch(Exception error) {
             content.addView(text("Не удалось прочитать настройки TorrServer: "+error.getMessage(),14,Color.rgb(255,170,120),false));
             addButton("Открыть общий редактор init.conf",false,()->editRawConfig());
@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
         gap(fields,10);
 
         Switch check = new Switch(this);
-        check.setText("Проверять загруженный бинарник");
+        check.setText("Сверять размер бинарника после загрузки");
         check.setTextColor(Color.WHITE);
         check.setChecked(currentCheckFile);
         fields.addView(check);
