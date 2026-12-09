@@ -24,19 +24,25 @@ final class LampacConfigStore {
     }
     private final File initFile;
     private final File modulesDir;
+    private final File torrentSettingsFile;
+    private final File torrentSettingsTemplate;
 
     LampacConfigStore(Context context) throws IOException {
         ProjectorProotHost host = new ProjectorProotHost(context);
         File lampac = new File(host.rootfsDir, "opt/lampac");
         File core = find(lampac, "Core.dll");
         if (core == null) throw new IOException("Lampac не установлен.");
-        initFile = new File(core.getParentFile(), "init.conf");
-        File moduleRoot = new File(lampac, "module");
-        if (!moduleRoot.isDirectory()) moduleRoot = new File(lampac, "Modules");
-        if (!moduleRoot.isDirectory()) moduleRoot = findDirectory(lampac, "module");
-        if (moduleRoot == null || !moduleRoot.isDirectory()) moduleRoot = findDirectory(lampac, "Modules");
+        File lampacRoot = core.getParentFile();
+        initFile = new File(lampacRoot, "init.conf");
+        File moduleRoot = new File(lampacRoot, "module");
+        if (!moduleRoot.isDirectory()) moduleRoot = new File(lampacRoot, "Modules");
+        if (!moduleRoot.isDirectory()) moduleRoot = findDirectory(lampacRoot, "module");
+        if (moduleRoot == null || !moduleRoot.isDirectory()) moduleRoot = findDirectory(lampacRoot, "Modules");
         if (moduleRoot == null || !moduleRoot.isDirectory()) throw new IOException("Не найдена папка модулей Lampac.");
         modulesDir = moduleRoot;
+        torrentSettingsFile = new File(new File(new File(lampacRoot, "data"), "ts"), "settings.json");
+        File torrentModule = findModuleDirectory(modulesDir, "TorrServer", 0);
+        torrentSettingsTemplate = torrentModule == null ? null : new File(torrentModule, "settings.json");
     }
 
     JSONObject read() throws IOException, JSONException {
@@ -120,6 +126,15 @@ final class LampacConfigStore {
             base.put("SkipModules", next);
             root.put("BaseModule", base);
         }
+        if (!source && "TorrServer".equals(name)) {
+            JSONObject lampa = root.optJSONObject("LampaWeb");
+            if (lampa == null) lampa = new JSONObject();
+            JSONObject plugins = lampa.optJSONObject("initPlugins");
+            if (plugins == null) plugins = new JSONObject();
+            plugins.put("torrserver", enabled);
+            lampa.put("initPlugins", plugins);
+            root.put("LampaWeb", lampa);
+        }
         write(root);
     }
 
@@ -173,6 +188,79 @@ final class LampacConfigStore {
             if (found != null) return found;
         }
         return null;
+    }
+
+    String getTorrentRelease() throws IOException, JSONException {
+        JSONObject module = read().optJSONObject("TorrServer");
+        return module == null ? "MatriX.152" : module.optString("releases", "MatriX.152");
+    }
+
+    boolean getTorrentCheckFile() throws IOException, JSONException {
+        JSONObject module = read().optJSONObject("TorrServer");
+        return module == null || module.optBoolean("checkfile", true);
+    }
+
+    void saveTorrentModuleSettings(int port, String release, boolean checkFile) throws IOException, JSONException {
+        if (port < 1024 || port > 65535)
+            throw new IllegalArgumentException("Допустим порт от 1024 до 65535.");
+        if (release == null || !("latest".equalsIgnoreCase(release)
+                || release.matches("(?i)^MatriX\\.[0-9]+(\\.[0-9]+){0,2}$")))
+            throw new IllegalArgumentException("Версия должна быть latest или тегом MatriX.x.");
+        if (!"latest".equalsIgnoreCase(release)) {
+            String[] parts = release.substring(release.indexOf('.') + 1).split("\\.");
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            if (major < 141 || (major == 141 && minor < 10))
+                throw new IllegalArgumentException("Для Android ARM32 требуется MatriX.141.10 или новее.");
+        }
+        JSONObject root = read();
+        JSONObject module = root.optJSONObject("TorrServer");
+        if (module == null) module = new JSONObject();
+        module.put("tsport", port);
+        module.put("releases", "latest".equalsIgnoreCase(release) ? "latest" : release);
+        module.put("checkfile", checkFile);
+        root.put("TorrServer", module);
+        write(root);
+    }
+
+    JSONObject getTorrentEngineSettings() throws IOException, JSONException {
+        File source = torrentSettingsFile.isFile() ? torrentSettingsFile : torrentSettingsTemplate;
+        if (source == null || !source.isFile())
+            throw new IOException("Не найдены настройки TorrServer. Сначала установите и запустите модуль TorrServer.");
+        JSONObject settings = new JSONObject(new String(readBytes(source), StandardCharsets.UTF_8));
+        if (settings.optJSONObject("BitTorr") == null)
+            throw new IOException("Файл settings.json не содержит секцию BitTorr.");
+        return new JSONObject(settings.toString());
+    }
+
+    void saveTorrentEngineSettings(JSONObject settings) throws IOException, JSONException {
+        if (settings == null || settings.optJSONObject("BitTorr") == null)
+            throw new IllegalArgumentException("Не найдена секция BitTorr.");
+        File parent = torrentSettingsFile.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs())
+            throw new IOException("Не удалось создать каталог данных TorrServer.");
+        File backup = new File(parent, "settings.json.android-backup");
+        File tmp = new File(parent, "settings.json.android-tmp");
+        byte[] data = (settings.toString(2) + "\\n").getBytes(StandardCharsets.UTF_8);
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(data);
+            out.getFD().sync();
+        }
+        if (torrentSettingsFile.isFile()) copy(torrentSettingsFile, backup);
+        if (torrentSettingsFile.exists() && !torrentSettingsFile.delete()) {
+            tmp.delete();
+            throw new IOException("Не удалось заменить settings.json.");
+        }
+        if (!tmp.renameTo(torrentSettingsFile)) {
+            try {
+                copy(tmp, torrentSettingsFile);
+                tmp.delete();
+            } catch (IOException error) {
+                if (backup.isFile()) copy(backup, torrentSettingsFile);
+                tmp.delete();
+                throw error;
+            }
+        }
     }
 
     int getPort(String section, String field, int fallback) throws IOException, JSONException {
