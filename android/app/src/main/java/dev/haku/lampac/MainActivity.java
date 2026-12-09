@@ -207,6 +207,7 @@ public class MainActivity extends Activity {
 
             addButton("Порт, версия и проверка TorrServer",true,()->editTorrentModuleSettings());
             addButton("Параметры BitTorrent • кэш и сеть",true,()->editTorrentEngineSettings());
+            addButton("Применить настройки • перезапустить Lampac",false,()->confirmRestartForConfig());
             gap(content,8);
             content.addView(text("НАСТРОЙКИ ДВИЖКА",12,Color.rgb(135,157,180),true));
             content.addView(text("Размер кэша задаётся в MiB, лимит соединений — числом одновременных пиров. Можно отдельно отключить DHT, PEX, UPnP, UTP и отдачу. Не увеличивайте кэш без необходимости: он расходует оперативную память проектора.",13,Color.rgb(164,178,196),false));
