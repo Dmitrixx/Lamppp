@@ -208,7 +208,7 @@ final class LampacConfigStore {
         if (port < 1024 || port > 65535)
             throw new IllegalArgumentException("Допустим порт от 1024 до 65535.");
         if (release == null || !("latest".equalsIgnoreCase(release)
-                || release.matches("(?i)^MatriX\\.[0-9]+(\\.[0-9]+){0,2}$")))
+                || release.matches("^MatriX\\.[0-9]+(\\.[0-9]+){0,2}$")))
             throw new IllegalArgumentException("Версия должна быть latest или тегом MatriX.x.");
         if (!"latest".equalsIgnoreCase(release)) {
             String[] parts = release.substring(release.indexOf('.') + 1).split("\\.");
