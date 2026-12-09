@@ -142,6 +142,7 @@ final class LampacConfigStore {
 
     void setEnabled(String name, boolean source, boolean enabled) throws IOException, JSONException {
         JSONObject root = read();
+        normalizeLegacySkipEntries(root);
         Entry target = null;
         for (Entry entry : list(source)) if (entry.name.equals(name)) { target = entry; break; }
         if (target == null) throw new IOException("Элемент не найден: " + name);
