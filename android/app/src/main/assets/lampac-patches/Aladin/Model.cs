@@ -69,6 +69,7 @@ public class DirectRoot
 
 public class DirectData
 {
+    public string linkHost { get; set; }
     public FileData file { get; set; }
 }
 
