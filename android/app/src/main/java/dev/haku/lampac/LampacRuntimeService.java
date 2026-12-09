@@ -299,6 +299,7 @@ public final class LampacRuntimeService extends Service {
 
     private void installTorrServerPatch(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
         File staged = new File(host.cacheDir, "torrserver-ModInit.cs");
+        File guestStaged = new File(host.rootfsDir, "tmp/torrserver-ModInit.cs");
         try (InputStream input = getAssets().open("lampac-patches/TorrServer/ModInit.cs");
              FileOutputStream output = new FileOutputStream(staged)) {
             byte[] buffer = new byte[16 * 1024];
@@ -306,7 +307,13 @@ public final class LampacRuntimeService extends Service {
             while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
             output.getFD().sync();
         }
-        String command = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
+        File guestTmp = guestStaged.getParentFile();
+        if (guestTmp != null && !guestTmp.isDirectory() && !guestTmp.mkdirs()) {
+            staged.delete();
+            throw new IOException("Не удалось подготовить Debian /tmp для Android-патча TorrServer.");
+        }
+        copyFile(staged, guestStaged);
+        String command = "set -e; test -s /tmp/torrserver-ModInit.cs; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
                 + "test -n \"$core\"; server_dir=$(dirname \"$core\"); "
                 + "if [ -d \"$server_dir/Modules/TorrServer\" ]; then module_dir=\"$server_dir/Modules/TorrServer\"; "
                 + "elif [ -d \"$server_dir/module/TorrServer\" ]; then module_dir=\"$server_dir/module/TorrServer\"; "
@@ -315,7 +322,10 @@ public final class LampacRuntimeService extends Service {
                 + "rm -f /tmp/torrserver-ModInit.cs; test -s \"$module_dir/ModInit.cs\"";
         int code;
         try { code = runAsRoot(launcher, command); }
-        finally { staged.delete(); }
+        finally {
+            staged.delete();
+            guestStaged.delete();
+        }
         if (code != 0) throw new IOException("Не удалось применить Android ARM32-патч TorrServer (код " + code + ").");
         publish("Подготовлен выбор совместимой сборки TorrServer по архитектуре .NET-процесса.");
     }
