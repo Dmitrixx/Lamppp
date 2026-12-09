@@ -441,7 +441,7 @@ public final class LampacRuntimeService extends Service {
     private void writeTorrentSettingsAtomically(File settings, JSONObject root) throws IOException {
         File temp = new File(settings.getAbsolutePath() + ".tmp");
         try (FileOutputStream output = new FileOutputStream(temp, false)) {
-            output.write((root.toString(2) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.write((root.toString() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             output.flush();
             output.getFD().sync();
         }
