@@ -57,10 +57,29 @@ final class LampacConfigStore {
 
     List<Entry> list(boolean sources) throws IOException, JSONException {
         JSONObject config = read();
+        if (normalizeLegacySkipEntries(config)) write(config);
         List<Entry> result = new ArrayList<>();
         collect(modulesDir, config, sources, result, 0);
         Collections.sort(result, Comparator.comparing((Entry e) -> e.category).thenComparing(e -> e.name));
         return result;
+    }
+
+    private boolean normalizeLegacySkipEntries(JSONObject config) throws JSONException {
+        JSONObject base = config.optJSONObject("BaseModule");
+        JSONArray skip = base == null ? null : base.optJSONArray("SkipModules");
+        if (skip == null) return false;
+        JSONArray normalized = new JSONArray();
+        boolean changed = false;
+        for (int i=0;i<skip.length();i++) {
+            String item = skip.optString(i, "");
+            if (item.matches("^\\^[A-Za-z0-9_.-]+\\$")) {
+                item = item.substring(1, item.length()-1);
+                changed = true;
+            }
+            normalized.put(item);
+        }
+        if (changed) base.put("SkipModules", normalized);
+        return changed;
     }
 
     private void collect(File dir, JSONObject config, boolean sources, List<Entry> out, int depth) throws IOException, JSONException {
