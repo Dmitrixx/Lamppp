@@ -1058,7 +1058,6 @@ public class MainActivity extends Activity {
                 int count;
                 while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
-            java.io.File aladinLog = new java.io.File(new ProjectorProotHost(this).rootfsDir, "tmp/aladin-diagnostics.log");
             output.flush();
         }
         if (!destination.isFile() || destination.length() == 0) {
