@@ -127,9 +127,9 @@ final class LampacConfigStore {
             String pattern = load.optString(i, "");
             if (".*".equals(pattern) || pattern.equalsIgnoreCase(name) || pattern.equalsIgnoreCase(category))
                 return true;
-            if (pattern.indexOf('*') >= 0 || pattern.indexOf('?') >= 0 || pattern.indexOf('[') >= 0
-                    || pattern.indexOf('(') >= 0 || pattern.indexOf('|') >= 0 || pattern.indexOf('.') >= 0
-                    || pattern.indexOf('^') >= 0 || pattern.indexOf('$') >= 0) {
+            // Lampac treats a LoadModules item as regex only when it has one of
+            // the same metacharacters checked by Startup.cs.
+            if (pattern.indexOf('*') >= 0 || pattern.indexOf('?') >= 0 || pattern.indexOf('[') >= 0) {
                 try {
                     if (Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(name).find()
                             || Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(category).find())
