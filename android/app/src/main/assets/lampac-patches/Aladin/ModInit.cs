@@ -67,8 +67,12 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             fingerprintHash = "de80f4dfcbc8eb0d394107a7255229002170b9fb2950a014af8dc3c313853aac",
             referer = "https://kinogo.media/",
             acceptLanguage = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
+            // Current BNSI hosts observed in public player network captures (Nov 26-Dec 1, 2026).
+            // Keep the older hosts as fallbacks because this provider rotates its player hosts.
             linkhosts = new List<string>
             {
+                "https://polynoy-as.stravers.live",
+                "https://wind-as.stravers.live",
                 "https://scalp-as.stloadi.live",
                 "https://quadrillion-as.allarknow.online",
                 "https://Aport-as.allarknow.online"
