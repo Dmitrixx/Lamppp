@@ -1834,7 +1834,7 @@ public class MainActivity extends Activity {
 
                 report = "time=" + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
                         + "\nLampacVersion=" + build.optString("version", "unknown")
-                        + "\\nProviderRoutes=" + providerRouteState
+                        + "\nProviderRoutes=" + providerRouteState
                         + "\nLoadedModules=" + String.join(",", loaded)
                         + "\nCoreModules=" + String.join(",", states)
                         + "\nRoutes=" + String.join(",", routeStates)
