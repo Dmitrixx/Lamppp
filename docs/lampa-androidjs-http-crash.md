@@ -65,3 +65,22 @@ Static contract checks are included in GitHub Actions. The Android build validat
 5. Torrent links still open.
 
 If the exact same screen remains after installing the new APK, export a fresh Lampac log and report whether the first request returns an HTTP code or a native bridge error.
+
+
+## Follow-up: all-provider HTTP 404 investigation (2026-12-10)
+
+The separate `player` branch now adds three diagnostic safeguards:
+
+1. `LampacConfigStore` reads the effective configuration using the same merge order as Lampac: `base.conf` first, then `init.conf`; nested objects merge and arrays from `init.conf` replace base arrays. JSONC comments in `base.conf` are stripped without altering quoted URL strings. This prevents the Android module editor from treating inherited `LoadModules: [".*"]` as missing and writing an accidentally restrictive module list.
+2. Lampac startup edits the exact `init.conf` next to the discovered `Core.dll`, not an arbitrary file returned by a recursive search. The GStreamer exclusion is written as JSON and atomically replaced.
+3. The Android bridge writes `android-native-http.log` for local requests and failed HTTP requests. It records method, status, elapsed time, host/path (not query strings), and exception class only; it does not record request headers, cookies, authorization values, or query tokens.
+
+The Diagnostics screen has **Проверить модули и маршруты 404**. It requests `/version?type=build`, lists actually loaded module assemblies, checks `/`, `/lampainit.js`, `/online.js`, and `/lite/withsearch`, and compares provider manifests against the effective module config. The existing exported `lampac-log.txt` now also includes the native HTTP and module health logs.
+
+Interpretation:
+- Missing `Online` / HTTP 404 at `/online.js` or `/lite/withsearch`: root Online module was not registered.
+- Missing `LampaWeb` / HTTP 404 at `/` or `/lampainit.js`: LampaWeb module was not registered.
+- Those routes return 200 and a provider module is loaded, but its `/lite/<provider>` endpoint returns 404: inspect that provider's route/controller and the matching native HTTP log entry; this is not a global module-loader failure.
+- The provider is absent from `assemblies.modules`: inspect its manifest, category/name in `LoadModules`/ `SkipModules`, and Lampac startup compilation log.
+
+The device's actual `init.conf` and failing request log have not yet been collected, so the configuration-editor defect is a confirmed code issue but not yet proven to be the sole cause of the projector's observed 404s.
