@@ -1809,7 +1809,7 @@ public class MainActivity extends Activity {
                 for (String name : required) states.add(name + "=" + (containsIgnoreCase(loaded, name) ? "LOADED" : "MISSING"));
                 for (String name : providers) states.add(name + "=" + (containsIgnoreCase(loaded, name) ? "LOADED" : "MISSING"));
 
-                String[] routes = {"/", "/lampainit.js", "/online.js", "/lite/withsearch"};
+                String[] routes = {"/", "/lampainit.js", "/online.js", "/lite/withsearch", "/externalids", "/lifeevents", "/lite/events"};
                 java.util.List<String> routeStates = new java.util.ArrayList<>();
                 boolean has404 = false;
                 for (String route : routes) {
@@ -1817,6 +1817,9 @@ public class MainActivity extends Activity {
                     routeStates.add(route + "=" + (code < 0 ? "NO RESPONSE" : "HTTP " + code));
                     if (code == 404) has404 = true;
                 }
+
+                String providerRouteState = probeAllOnlineRoutes();
+                if (providerRouteState.contains("missing404=") && !providerRouteState.contains("missing404=0")) has404 = true;
 
                 java.util.List<LampacConfigStore.Entry> configuredSources = new java.util.ArrayList<>();
                 String configState;
@@ -1831,6 +1834,7 @@ public class MainActivity extends Activity {
 
                 report = "time=" + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
                         + "\nLampacVersion=" + build.optString("version", "unknown")
+                        + "\\nProviderRoutes=" + providerRouteState
                         + "\nLoadedModules=" + String.join(",", loaded)
                         + "\nCoreModules=" + String.join(",", states)
                         + "\nRoutes=" + String.join(",", routeStates)
@@ -1857,6 +1861,114 @@ public class MainActivity extends Activity {
                         Toast.LENGTH_LONG).show();
             });
         }, "lampac-module-health").start();
+    }
+
+    /**
+     * Enumerate actual Online sources without starting any provider search.
+     * OPTIONS checks endpoint routing only. A GET-only ASP.NET action returns
+     * 405 when its route exists; an absent action returns 404.
+     * External override hosts are skipped and never contacted.
+     */
+    private String probeAllOnlineRoutes() {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LOCAL_SERVER + "/lite/events").openConnection();
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(5000);
+            connection.setRequestMethod("GET");
+            int listStatus = connection.getResponseCode();
+            if (listStatus != 200)
+                return "eventsHTTP=" + listStatus + "; routeProbe=not-run";
+
+            org.json.JSONArray sources;
+            try (InputStream input = connection.getInputStream();
+                 java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) >= 0) {
+                    if (count == 0) continue;
+                    if (output.size() + count > 2 * 1024 * 1024)
+                        throw new java.io.IOException("Online sources response exceeds 2 MB");
+                    output.write(buffer, 0, count);
+                }
+                sources = new org.json.JSONArray(output.toString("UTF-8"));
+            } finally {
+                connection.disconnect();
+                connection = null;
+            }
+
+            java.util.LinkedHashMap<String, String> localRoutes = new java.util.LinkedHashMap<>();
+            int externalSkipped = 0;
+            for (int i = 0; i < sources.length(); i++) {
+                org.json.JSONObject source = sources.optJSONObject(i);
+                if (source == null) continue;
+                String sourceUrl = source.optString("url", "");
+                String sourceName = source.optString("name", source.optString("balanser", "source-" + i));
+                try {
+                    android.net.Uri uri = android.net.Uri.parse(sourceUrl);
+                    String host = uri.getHost();
+                    int port = uri.getPort();
+                    boolean localHost = "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host);
+                    boolean localPort = port == -1 || port == 9118;
+                    String routePath = uri.getPath();
+                    if (!localHost || !localPort) {
+                        externalSkipped++;
+                        continue;
+                    }
+                    if (routePath == null || !routePath.startsWith("/lite/")) continue;
+                    if (!localRoutes.containsKey(routePath)) localRoutes.put(routePath, sourceName);
+                } catch (Exception ignored) { }
+            }
+
+            int mapped = 0, missing = 0, requestErrors = 0, otherStatus = 0;
+            java.util.List<String> missingPaths = new java.util.ArrayList<>();
+            java.util.List<String> otherPaths = new java.util.ArrayList<>();
+            for (java.util.Map.Entry<String, String> route : localRoutes.entrySet()) {
+                int code = probeLocalMethodStatus(route.getKey(), "OPTIONS");
+                if (code == 404) {
+                    missing++;
+                    if (missingPaths.size() < 20) missingPaths.add(route.getValue() + ":" + route.getKey());
+                } else if (code < 0) {
+                    requestErrors++;
+                    if (otherPaths.size() < 20) otherPaths.add(route.getValue() + ":" + route.getKey() + "=NO_RESPONSE");
+                } else if (code == 405 || (code >= 200 && code < 400)) {
+                    mapped++;
+                } else {
+                    otherStatus++;
+                    if (otherPaths.size() < 20) otherPaths.add(route.getValue() + ":" + route.getKey() + "=HTTP_" + code);
+                }
+            }
+
+            return "eventsHTTP=200; sources=" + sources.length()
+                    + "; localRoutes=" + localRoutes.size()
+                    + "; mapped=" + mapped
+                    + "; missing404=" + missing
+                    + "; requestErrors=" + requestErrors
+                    + "; otherStatus=" + otherStatus
+                    + "; externalSkipped=" + externalSkipped
+                    + (missingPaths.isEmpty() ? "" : "; missing=[" + String.join(",", missingPaths) + "]")
+                    + (otherPaths.isEmpty() ? "" : "; other=[" + String.join(",", otherPaths) + "]");
+        } catch (Exception error) {
+            return "eventsProbeError=" + error.getClass().getSimpleName()
+                    + ": " + safeDiagnostic(error.getMessage());
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private int probeLocalMethodStatus(String path, String method) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LOCAL_SERVER + path).openConnection();
+            connection.setConnectTimeout(1800);
+            connection.setReadTimeout(2500);
+            connection.setRequestMethod(method);
+            return connection.getResponseCode();
+        } catch (Exception error) {
+            return -1;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private boolean containsIgnoreCase(java.util.Set<String> values, String expected) {
