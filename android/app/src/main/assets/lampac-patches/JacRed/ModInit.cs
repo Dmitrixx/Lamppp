@@ -134,6 +134,9 @@ namespace JacRed
                     new("^/api/(v1.0|v2.0)/", new WafLimitMap { limit = 10, second = 1 })
                 }
             });
+
+            // Configuration, host or proxy changes invalidate any previous health result.
+            TrackerMonitorStates.Clear();
         }
     }
 }
