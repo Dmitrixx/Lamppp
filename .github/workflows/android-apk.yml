@@ -17,6 +17,35 @@ concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  validate-jacred:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Android project
+        uses: actions/checkout@v4
+        with:
+          path: Lamppp
+      - name: Checkout pinned Lampac source
+        uses: actions/checkout@v4
+        with:
+          repository: lampac-nextgen/lampac
+          ref: '1.93.1'
+          path: lampac
+          fetch-depth: 1
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Apply Android JacRed patches to Lampac source
+        run: |
+          set -euo pipefail
+          cp Lamppp/android/app/src/main/assets/lampac-patches/JacRed/ModInit.cs lampac/Modules/JacRed/ModInit.cs
+          cp Lamppp/android/app/src/main/assets/lampac-patches/JacRed/ApiController.cs lampac/Modules/JacRed/ApiController.cs
+          test -s lampac/Modules/JacRed/ModInit.cs
+          test -s lampac/Modules/JacRed/ApiController.cs
+      - name: Compile patched JacRed against Lampac 1.93.1
+        working-directory: lampac
+        run: dotnet build Modules/JacRed/JacRed.csproj --configuration Release --nologo
+
   build:
     runs-on: ubuntu-24.04
     steps:
