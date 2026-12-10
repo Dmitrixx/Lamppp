@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private LinearLayout content, nav;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final String[] sections = {"Главная","Обновления","Источники","Торренты","Модули","Диагностика","Настройки"};
+    private final String[] sections = {"Главная","Обновления","Источники","Торренты","Аккаунты","Модули","Диагностика","Настройки"};
     private int selectedSection = 0;
     private final Runnable statusRefresh = new Runnable() {
         @Override public void run() {
@@ -140,10 +140,13 @@ public class MainActivity extends Activity {
                 renderTorrentSettings();
                 break;
             case 4:
+                renderTrackerAccounts();
+                break;
+            case 5:
                 heading("Модули","Управление загрузкой установленных модулей Lampac");
                 renderConfigEntries(false);
                 break;
-            case 5:
+            case 6:
                 heading("Диагностика","Проверка локального HTTP-сервера и состояния приложения");
                 addButton("Проверить порт 9118",true,()->probeServer());
                 addButton("Открыть локальный адрес",false,()->openServer(LOCAL_SERVER));
@@ -152,7 +155,7 @@ public class MainActivity extends Activity {
                 content.addView(text("Журнал хранит вывод сервера, включая ошибки источников. Токены, пароли и Cookie автоматически скрываются. Хранятся текущий журнал и один резервный файл.",13,Color.rgb(164,178,196),false));
                 content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,Color.rgb(164,178,196),false));
                 break;
-            case 6:
+            case 7:
                 heading("Настройки","Поведение приложения на Android TV");
                 Switch keep=new Switch(this); keep.setText("Не выключать экран при работе"); keep.setTextColor(Color.WHITE); keep.setTextSize(15);
                 keep.setChecked(prefs.getBoolean("keep_screen_on",true)); keep.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("keep_screen_on",on).apply();if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);});
