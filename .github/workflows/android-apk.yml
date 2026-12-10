@@ -71,7 +71,7 @@ jobs:
           grep -Fq 'asusfilelist' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'startfrom' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'onActivityResult' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
-          grep -Fq 'BRIDGE_VERSION = "1.1.13-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'BRIDGE_VERSION = "1.1.14-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'public void httpReq(String requestJson, int returnIndex)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'public String getResp(String index)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'Lampa.Android.httpCall(' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
@@ -82,6 +82,9 @@ jobs:
           grep -Fq 'stripJsonComments(baseText)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacConfigStore.java
           grep -Fq 'probeModulesAndRoutes()' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'inspectModuleHealth()' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
+          grep -Fq 'ensureModuleSkipped("GStreamer")' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
+          grep -Fq 'void ensureModuleSkipped(String moduleName)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacConfigStore.java
+          if grep -Fq 'python3 -c' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java; then echo 'GStreamer setup must not depend on guest python3'; exit 1; fi
           grep -Fq 'onReceivedHttpError' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'webview-http-errors.log' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'LoadedModules' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
