@@ -644,13 +644,15 @@ public class MainActivity extends Activity {
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
         EditText name=trackerField(fields,"Имя прокси",proxy.optString("name",""),"Например: tracker-proxy",false,false);
-        EditText url=trackerField(fields,"URL прокси",proxy.optString("url",""),"http://user:pass@host:port или SOCKS URL",false,false);
+        EditText url=trackerField(fields,"URL прокси",null,
+                hasText(proxy.optString("url",""))?"Сохранён • пустое поле оставляет URL":"http://user:pass@host:port или SOCKS URL",true,false);
+        Switch clearProxyUrl=trackerSwitch(fields,"Удалить сохранённый URL прокси",false);
         EditText pattern=trackerField(fields,"Регулярное выражение адресов",proxy.optString("pattern",""),"Необязательно",false,false);
         EditText file=trackerField(fields,"Файл со списком прокси",proxy.optString("file",""),"Абсолютный путь внутри Debian",false,false);
         EditText refresh=trackerField(fields,"URL обновления списка",proxy.optString("refresh_uri",""),"Необязательно",false,false);
-        EditText list=trackerField(fields,"Список прокси • один адрес на строку",
-                stringArrayLines(proxy.optJSONArray("list")),
-                "http://host:port\nsocks5://host:port",false,true);
+        EditText list=trackerField(fields,"Список прокси • один адрес на строку",null,
+                proxy.optJSONArray("list")==null?"http://host:port\nsocks5://host:port":"Список сохранён • пустое поле оставляет его",true,true);
+        Switch clearProxyList=trackerSwitch(fields,"Удалить сохранённый список прокси",false);
         EditText username=trackerField(fields,"Логин прокси",proxy.optString("username",""),"Необязательно",false,false);
         EditText password=trackerField(fields,"Пароль прокси",null,
                 hasText(proxy.optString("password",""))?"Сохранён • пустое поле оставляет пароль":"Введите пароль",true,false);
@@ -662,9 +664,7 @@ public class MainActivity extends Activity {
         EditText attempts=trackerField(fields,"Число попыток обновления прокси",
                 String.valueOf(proxy.optInt("actions_attempts",6)),"1–20",false,false);
         EditText patternAuth=trackerField(fields,"Шаблон авторизации прокси",proxy.optString("pattern_auth",""),"Оставьте пустым для стандартного",false,true);
-        EditText actions=trackerField(fields,"Действия обновления прокси • JSON",null,
-                proxy.optJSONArray("actions")==null?"Необязательно • например []":"Оставьте пустым, чтобы сохранить текущие действия",false,true);
-        if(proxy.optJSONArray("actions")!=null)actions.setText(proxy.optJSONArray("actions").toString());
+        fields.addView(text("Существующие действия обновления прокси сохраняются без изменения. В них могут находиться приватные URL и токены, поэтому они не выводятся в открытом виде.",12,Color.rgb(164,178,196),false));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(fields);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Прокси • "+trackerLabel(trackerName))
@@ -676,7 +676,9 @@ public class MainActivity extends Activity {
                 if(errors<0||errors>20)throw new IllegalArgumentException("Максимум ошибок: 0–20.");
                 if(retries<1||retries>20)throw new IllegalArgumentException("Число попыток: 1–20.");
                 putOptional(proxy,"name",name.getText().toString());
-                putOptional(proxy,"url",url.getText().toString());
+                String proxyUrl=url.getText().toString().trim();
+                if(clearProxyUrl.isChecked())proxy.remove("url");
+                else if(!proxyUrl.isEmpty())proxy.put("url",proxyUrl);
                 putOptional(proxy,"pattern",pattern.getText().toString());
                 putOptional(proxy,"file",file.getText().toString());
                 putOptional(proxy,"refresh_uri",refresh.getText().toString());
@@ -693,11 +695,13 @@ public class MainActivity extends Activity {
                 proxy.put("maxRequestError",errors);
                 proxy.put("actions_attempts",retries);
                 putOptional(proxy,"pattern_auth",patternAuth.getText().toString());
-                String actionJson=actions.getText().toString().trim();
-                if(!actionJson.isEmpty())proxy.put("actions",new org.json.JSONArray(actionJson));
-                org.json.JSONArray items=new org.json.JSONArray();
-                for(String line:list.getText().toString().replace("\r","").split("\n"))if(!line.trim().isEmpty())items.put(line.trim());
-                if(items.length()==0)proxy.remove("list");else proxy.put("list",items);
+                String proxyListText=list.getText().toString().trim();
+                if(clearProxyList.isChecked())proxy.remove("list");
+                else if(!proxyListText.isEmpty()) {
+                    org.json.JSONArray items=new org.json.JSONArray();
+                    for(String line:proxyListText.replace("\r","").split("\n"))if(!line.trim().isEmpty())items.put(line.trim());
+                    if(items.length()==0)proxy.remove("list");else proxy.put("list",items);
+                }
                 tracker.put("proxy",proxy);
                 dialog.dismiss();
             } catch(Exception error) {
