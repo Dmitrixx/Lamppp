@@ -61,6 +61,16 @@ jobs:
       - name: Compile patched LampaWeb controller against Lampac 1.93.1
         working-directory: lampac
         run: dotnet build Modules/LampaWeb/LampaWeb.csproj --configuration Release --nologo
+      - name: Validate embedded Android and Vimu bridge contract
+        run: |
+          set -euo pipefail
+          grep -Fq 'lampa_client' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'addJavascriptInterface(lampaBridge, "AndroidJS")' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'net.gtvbox.videoplayer' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'application/vnd.gtvbox.filelist' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'asusfilelist' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'startfrom' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'onActivityResult' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
 
   build:
     runs-on: ubuntu-24.04
