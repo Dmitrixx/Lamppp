@@ -1809,7 +1809,7 @@ public class MainActivity extends Activity {
                 for (String name : required) states.add(name + "=" + (containsIgnoreCase(loaded, name) ? "LOADED" : "MISSING"));
                 for (String name : providers) states.add(name + "=" + (containsIgnoreCase(loaded, name) ? "LOADED" : "MISSING"));
 
-                String[] routes = {"/", "/lampainit.js", "/online.js", "/lite/withsearch", "/externalids", "/lifeevents", "/lite/events"};
+                String[] routes = {"/", "/lampainit.js", "/online.js", "/lite/withsearch", "/externalids", "/lifeevents?memkey=__route_probe__", "/lite/events"};
                 java.util.List<String> routeStates = new java.util.ArrayList<>();
                 boolean has404 = false;
                 for (String route : routes) {
