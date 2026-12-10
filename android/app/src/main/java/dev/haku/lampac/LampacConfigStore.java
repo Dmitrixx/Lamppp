@@ -25,6 +25,7 @@ final class LampacConfigStore {
         }
     }
     private final File initFile;
+    private final File baseConfigFile;
     private final File modulesDir;
     private final File torrentSettingsFile;
     private final File torrentSettingsTemplate;
@@ -36,6 +37,7 @@ final class LampacConfigStore {
         if (core == null) throw new IOException("Lampac не установлен.");
         File lampacRoot = core.getParentFile();
         initFile = new File(lampacRoot, "init.conf");
+        baseConfigFile = new File(lampacRoot, "base.conf");
         File moduleRoot = new File(lampacRoot, "module");
         if (!moduleRoot.isDirectory()) moduleRoot = new File(lampacRoot, "Modules");
         if (!moduleRoot.isDirectory()) moduleRoot = findDirectory(lampacRoot, "module");
@@ -55,11 +57,45 @@ final class LampacConfigStore {
         return new JSONObject(value);
     }
 
+    /**
+     * Lampac does not read init.conf in isolation. It loads config/base.conf first
+     * and then applies init.conf recursively, replacing arrays. Module visibility
+     * must use the same effective BaseModule settings or the Android editor can
+     * mistake every module for disabled and overwrite the default LoadModules
+     * pattern when enabling a single category.
+     */
+    JSONObject readEffective() throws IOException, JSONException {
+        JSONObject effective = new JSONObject();
+        if (baseConfigFile.isFile()) {
+            String baseText = new String(readBytes(baseConfigFile), StandardCharsets.UTF_8);
+            if (baseText.startsWith("\\uFEFF")) baseText = baseText.substring(1);
+            effective = new JSONObject(baseText);
+        }
+        JSONObject init = read();
+        mergeObjects(effective, init);
+        return effective;
+    }
+
+    private static void mergeObjects(JSONObject target, JSONObject override) throws JSONException {
+        java.util.Iterator<String> keys = override.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            Object value = override.get(key);
+            Object current = target.opt(key);
+            if (current instanceof JSONObject && value instanceof JSONObject) {
+                mergeObjects((JSONObject) current, (JSONObject) value);
+            } else {
+                target.put(key, value);
+            }
+        }
+    }
+
     List<Entry> list(boolean sources) throws IOException, JSONException {
-        JSONObject config = read();
-        if (normalizeLegacySkipEntries(config)) write(config);
+        JSONObject init = read();
+        if (normalizeLegacySkipEntries(init)) write(init);
+        JSONObject effective = readEffective();
         List<Entry> result = new ArrayList<>();
-        collect(modulesDir, config, sources, result, 0);
+        collect(modulesDir, effective, sources, result, 0);
         Collections.sort(result, Comparator.comparing((Entry e) -> e.category).thenComparing(e -> e.name));
         return result;
     }
@@ -143,14 +179,16 @@ final class LampacConfigStore {
     void setEnabled(String name, boolean source, boolean enabled) throws IOException, JSONException {
         JSONObject root = read();
         normalizeLegacySkipEntries(root);
+        JSONObject effective = readEffective();
         Entry target = null;
         for (Entry entry : list(source)) if (entry.name.equals(name)) { target = entry; break; }
         if (target == null) throw new IOException("Элемент не найден: " + name);
         if (enabled && !target.manifestEnabled)
             throw new IOException(name + " отключён в manifest.json. Настройки init.conf не могут включить его.");
 
-        JSONObject base = root.optJSONObject("BaseModule");
-        if (base == null) base = new JSONObject();
+        JSONObject effectiveBase = effective.optJSONObject("BaseModule");
+        JSONObject base = effectiveBase == null ? new JSONObject()
+                : new JSONObject(effectiveBase.toString());
         JSONArray skip = base.optJSONArray("SkipModules");
         if (skip == null) skip = new JSONArray();
         JSONArray next = new JSONArray();
@@ -168,7 +206,7 @@ final class LampacConfigStore {
             throw new IOException("Категория " + target.category + " отключена целиком. Сначала включите категорию.");
         base.put("SkipModules", next);
 
-        if (enabled && !isLoadAllowed(root, name, target.category)) {
+        if (enabled && !isLoadAllowed(effective, name, target.category)) {
             JSONArray load = base.optJSONArray("LoadModules");
             if (load == null) load = new JSONArray();
             boolean all = false;
@@ -198,8 +236,10 @@ final class LampacConfigStore {
         if (category == null || !category.matches("[A-Za-z0-9_.-]{1,80}"))
             throw new IllegalArgumentException("Недопустимое имя категории.");
         JSONObject root = read();
-        JSONObject base = root.optJSONObject("BaseModule");
-        if (base == null) base = new JSONObject();
+        JSONObject effective = readEffective();
+        JSONObject effectiveBase = effective.optJSONObject("BaseModule");
+        JSONObject base = effectiveBase == null ? new JSONObject()
+                : new JSONObject(effectiveBase.toString());
         JSONArray skip = base.optJSONArray("SkipModules");
         if (skip == null) skip = new JSONArray();
         JSONArray next = new JSONArray();
@@ -214,7 +254,7 @@ final class LampacConfigStore {
         if (!enabled && !found) next.put(category);
         base.put("SkipModules", next);
 
-        if (enabled && !isLoadAllowed(root, category, category)) {
+        if (enabled && !isLoadAllowed(effective, category, category)) {
             JSONArray load = base.optJSONArray("LoadModules");
             if (load == null) load = new JSONArray();
             boolean all = false;
