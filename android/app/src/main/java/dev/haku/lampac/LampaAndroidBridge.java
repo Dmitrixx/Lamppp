@@ -72,7 +72,7 @@ public final class LampaAndroidBridge {
         if (activity == null || url == null || url.trim().isEmpty()) return false;
 
         try {
-            JSONObject metadata = new JSONObject(jsonString == null || jsonString.isEmpty() || "\\\"\\\"".equals(jsonString) ? "{}" : jsonString);
+            JSONObject metadata = new JSONObject(jsonString == null || jsonString.isEmpty() || "\"\"".equals(jsonString) ? "{}" : jsonString);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             if (url.regionMatches(true, 0, "magnet:", 0, 7)) {
                 intent.setData(Uri.parse(url));
