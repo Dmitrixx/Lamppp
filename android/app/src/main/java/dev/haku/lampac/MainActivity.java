@@ -150,6 +150,7 @@ public class MainActivity extends Activity {
             case 6:
                 heading("Диагностика","Проверка локального HTTP-сервера и состояния приложения");
                 addButton("Проверить порт 9118",true,()->probeServer());
+                addButton("Проверить модули и маршруты 404",true,()->probeModulesAndRoutes());
                 addButton("Открыть локальный адрес",false,()->openServer(LOCAL_SERVER));
                 addButton("Остановить сервер",false,()->stopRuntime());
                 addButton("Экспортировать журнал Lampac",true,()->exportLampacLog());
@@ -1690,11 +1691,148 @@ public class MainActivity extends Activity {
                 int count;
                 while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
+            for (String name : new String[]{"android-native-http.log.1", "android-native-http.log", "android-module-health.log"}) {
+                java.io.File diagnostic = new java.io.File(getFilesDir(), name);
+                if (diagnostic.isFile()) {
+                    output.write(("\\n===== " + name + " =====\\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    try (InputStream input = new java.io.FileInputStream(diagnostic)) {
+                        int count;
+                        while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
+                    }
+                }
+            }
             output.flush();
         }
         if (!destination.isFile() || destination.length() == 0) {
             throw new java.io.IOException("Файл журнала пуст.");
         }
+    }
+
+    private int probeLocalHttpStatus(String path) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LOCAL_SERVER + path).openConnection();
+            connection.setConnectTimeout(2500);
+            connection.setReadTimeout(3500);
+            connection.setRequestMethod("GET");
+            return connection.getResponseCode();
+        } catch (Exception error) {
+            return -1;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private String fetchLocalBuildInfo() throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LOCAL_SERVER + "/version?type=build").openConnection();
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(5000);
+            connection.setRequestMethod("GET");
+            int code = connection.getResponseCode();
+            if (code != 200) throw new java.io.IOException("/version?type=build вернул HTTP " + code);
+            try (InputStream input = connection.getInputStream();
+                 java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) >= 0) {
+                    if (count == 0) continue;
+                    if (output.size() + count > 2 * 1024 * 1024)
+                        throw new java.io.IOException("Ответ диагностики превышает 2 МБ.");
+                    output.write(buffer, 0, count);
+                }
+                return output.toString("UTF-8");
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private void probeModulesAndRoutes() {
+        if (status != null) status.setText("Проверяем модули Lampac и локальные маршруты…");
+        new Thread(() -> {
+            String report;
+            try {
+                org.json.JSONObject build = new org.json.JSONObject(fetchLocalBuildInfo());
+                org.json.JSONObject assemblies = build.optJSONObject("assemblies");
+                org.json.JSONArray modules = assemblies == null ? null : assemblies.optJSONArray("modules");
+                java.util.LinkedHashSet<String> loaded = new java.util.LinkedHashSet<>();
+                if (modules != null) {
+                    for (int i = 0; i < modules.length(); i++) {
+                        org.json.JSONObject module = modules.optJSONObject(i);
+                        if (module != null) {
+                            String name = module.optString("name", "");
+                            if (!name.isEmpty()) loaded.add(name);
+                        }
+                    }
+                }
+
+                String[] required = {"Online", "LampaWeb"};
+                String[] providers = {"Aladin", "HDVB", "Gencit", "FanCDN"};
+                java.util.List<String> states = new java.util.ArrayList<>();
+                for (String name : required) states.add(name + "=" + (containsIgnoreCase(loaded, name) ? "LOADED" : "MISSING"));
+                for (String name : providers) states.add(name + "=" + (containsIgnoreCase(loaded, name) ? "LOADED" : "MISSING"));
+
+                String[] routes = {"/", "/lampainit.js", "/online.js", "/lite/withsearch"};
+                java.util.List<String> routeStates = new java.util.ArrayList<>();
+                boolean has404 = false;
+                for (String route : routes) {
+                    int code = probeLocalHttpStatus(route);
+                    routeStates.add(route + "=" + (code < 0 ? "NO RESPONSE" : "HTTP " + code));
+                    if (code == 404) has404 = true;
+                }
+
+                java.util.List<LampacConfigStore.Entry> configuredSources = new java.util.ArrayList<>();
+                String configState;
+                try {
+                    configuredSources = new LampacConfigStore(this).list(true);
+                    int enabled = 0;
+                    for (LampacConfigStore.Entry entry : configuredSources) if (entry.enabled) enabled++;
+                    configState = "sourcesEnabledByEffectiveConfig=" + enabled + "/" + configuredSources.size();
+                } catch (Exception error) {
+                    configState = "configReadError=" + error.getClass().getSimpleName() + ": " + safeDiagnostic(error.getMessage());
+                }
+
+                report = "time=" + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
+                        + "\nLampacVersion=" + build.optString("version", "unknown")
+                        + "\nLoadedModules=" + String.join(",", loaded)
+                        + "\nCoreModules=" + String.join(",", states)
+                        + "\nRoutes=" + String.join(",", routeStates)
+                        + "\n" + configState
+                        + "\nResult=" + (has404 ? "LOCAL_ROUTE_404" : "NO_LOCAL_ROUTE_404");
+            } catch (Exception error) {
+                report = "Module health check failed: " + error.getClass().getSimpleName()
+                        + ": " + safeDiagnostic(error.getMessage());
+            }
+
+            final String finalReport = report;
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(
+                    new java.io.File(getFilesDir(), "android-module-health.log"), false)) {
+                output.write((finalReport + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                output.flush();
+                output.getFD().sync();
+            } catch (Exception ignored) { }
+
+            runOnUiThread(() -> {
+                if (status != null) status.setText(finalReport.replace("\n", " • "));
+                Toast.makeText(this, finalReport.contains("LOCAL_ROUTE_404")
+                        ? "Обнаружен локальный HTTP 404. Экспортируйте журнал диагностики."
+                        : "Проверка завершена. Экспортируйте журнал диагностики.",
+                        Toast.LENGTH_LONG).show();
+            });
+        }, "lampac-module-health").start();
+    }
+
+    private boolean containsIgnoreCase(java.util.Set<String> values, String expected) {
+        for (String value : values) if (expected.equalsIgnoreCase(value)) return true;
+        return false;
+    }
+
+    private String safeDiagnostic(String value) {
+        if (value == null) return "unknown";
+        return value.replaceAll("(?i)(token|password|passwd|cookie|authorization|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+", "$1=[REDACTED]")
+                .replaceAll("[\\r\\n]+", " ").trim();
     }
 
     private void startRuntime(String action) {
