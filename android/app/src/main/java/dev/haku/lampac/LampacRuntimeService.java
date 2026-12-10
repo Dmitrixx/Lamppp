@@ -599,7 +599,7 @@ public final class LampacRuntimeService extends Service {
                 + "python3 -c 'import json,os,sys; p=sys.argv[1]; f=open(p,encoding=\"utf-8-sig\"); d=json.load(f); f.close(); b=d.get(\"BaseModule\"); "
                 + "b=b if isinstance(b,dict) else {}; d[\"BaseModule\"]=b; s=b.get(\"SkipModules\"); s=s if isinstance(s,list) else []; "
                 + "s=[x for x in s if not (isinstance(x,str) and x.lower()==\"gstreamer\")]; s.append(\"GStreamer\"); b[\"SkipModules\"]=s; "
-                + "tmp=p+\".android-tmp\"; f=open(tmp,\"w\",encoding=\"utf-8\"); json.dump(d,f,ensure_ascii=False,indent=2); f.write(\"\\\\n\"); "
+                + "tmp=p+\".android-tmp\"; f=open(tmp,\"w\",encoding=\"utf-8\"); json.dump(d,f,ensure_ascii=False,indent=2); f.write(chr(10)); "
                 + "f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,p)' \"$cfg\"; "
                 + "grep -Eq '\"SkipModules\"[[:space:]]*:[[:space:]]*\\[[^]]*\"GStreamer\"' \"$cfg\"";
         int gstConfigCode = runAsRoot(launcher, disableGst);
