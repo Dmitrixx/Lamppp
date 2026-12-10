@@ -593,12 +593,15 @@ public final class LampacRuntimeService extends Service {
     private void startServerOnce(ProotLauncher launcher) throws Exception {
         // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
         // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
-        String disableGst = "set -e; cfg=$(find /opt/lampac -type f -name init.conf -print -quit); test -n $cfg; "
-                + "if ! grep -q GStreamer $cfg; then "
-                + "if grep -Eq '\\x22SkipModules\\x22[[:space:]]*:[[:space:]]*\\[[[:space:]]*\\]' $cfg; then "
-                + "sed -i -E 's/\\x22SkipModules\\x22[[:space:]]*:[[:space:]]*\\[[[:space:]]*\\]/\\x22SkipModules\\x22:[\\x22GStreamer\\x22]/' $cfg; "
-                + "else sed -i -E 's/\\x22SkipModules\\x22([[:space:]]*:[[:space:]]*\\[)/\\x22SkipModules\\x22:[\\x22GStreamer\\x22,/' $cfg; fi; fi; "
-                + "grep -q GStreamer $cfg";
+        String disableGst = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
+                + "cfg=\"$(dirname \"$core\")/init.conf\"; test -s \"$cfg\"; "
+                + "[ -e \"$cfg.android-gst-backup\" ] || cp \"$cfg\" \"$cfg.android-gst-backup\"; "
+                + "python3 -c 'import json,os,sys; p=sys.argv[1]; f=open(p,encoding=\"utf-8-sig\"); d=json.load(f); f.close(); b=d.get(\"BaseModule\"); "
+                + "b=b if isinstance(b,dict) else {}; d[\"BaseModule\"]=b; s=b.get(\"SkipModules\"); s=s if isinstance(s,list) else []; "
+                + "s=[x for x in s if not (isinstance(x,str) and x.lower()==\"gstreamer\")]; s.append(\"GStreamer\"); b[\"SkipModules\"]=s; "
+                + "tmp=p+\".android-tmp\"; f=open(tmp,\"w\",encoding=\"utf-8\"); json.dump(d,f,ensure_ascii=False,indent=2); f.write(\"\\\\n\"); "
+                + "f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,p)' \"$cfg\"; "
+                + "grep -Eq '\"SkipModules\"[[:space:]]*:[[:space:]]*\\[[^]]*\"GStreamer\"' \"$cfg\"";
         int gstConfigCode = runAsRoot(launcher, disableGst);
         if (gstConfigCode != 0) throw new IOException("Не удалось отключить несовместимый модуль GStreamer (код " + gstConfigCode + ").");
         String command = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
@@ -620,8 +623,10 @@ public final class LampacRuntimeService extends Service {
                     && !readyAnnounced.get()) {
                 if (probeLocalServer()) {
                     if (readyAnnounced.compareAndSet(false, true)) {
-                        publish("Lampac работает • http://127.0.0.1:9118");
-                        updateNotification("Lampac работает • 127.0.0.1:9118");
+                        String moduleHealth = inspectModuleHealth();
+                        String readyMessage = "Lampac работает • " + moduleHealth;
+                        publish(readyMessage);
+                        updateNotification(readyMessage);
                     }
                     break;
                 }
@@ -793,6 +798,103 @@ public final class LampacRuntimeService extends Service {
             if (file.isDirectory() && containsCoreDll(file)) return true;
         }
         return false;
+    }
+
+    private String inspectModuleHealth() {
+        java.util.LinkedHashSet<String> loaded = new java.util.LinkedHashSet<>();
+        String buildError = null;
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL("http://127.0.0.1:9118/version?type=build").openConnection();
+            connection.setConnectTimeout(2500);
+            connection.setReadTimeout(3500);
+            connection.setRequestMethod("GET");
+            int status = connection.getResponseCode();
+            if (status != 200) {
+                buildError = "GET /version?type=build HTTP " + status;
+            } else {
+                try (InputStream input = connection.getInputStream();
+                     java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = input.read(buffer)) >= 0) {
+                        if (count == 0) continue;
+                        if (output.size() + count > 2 * 1024 * 1024)
+                            throw new IOException("Слишком большой ответ /version?type=build");
+                        output.write(buffer, 0, count);
+                    }
+                    JSONObject info = new JSONObject(output.toString("UTF-8"));
+                    JSONObject assemblies = info.optJSONObject("assemblies");
+                    org.json.JSONArray modules = assemblies == null ? null : assemblies.optJSONArray("modules");
+                    if (modules != null) {
+                        for (int i = 0; i < modules.length(); i++) {
+                            JSONObject item = modules.optJSONObject(i);
+                            if (item != null) {
+                                String name = item.optString("name", "");
+                                if (!name.isEmpty()) loaded.add(name);
+                            }
+                        }
+                    } else {
+                        buildError = "Ответ /version?type=build не содержит assemblies.modules";
+                    }
+                }
+            }
+        } catch (Exception error) {
+            buildError = error.getClass().getSimpleName() + ": " + safe(error.getMessage());
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+
+        String[] required = {"Online", "LampaWeb"};
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String name : required) {
+            boolean found = false;
+            for (String item : loaded) if (name.equalsIgnoreCase(item)) { found = true; break; }
+            if (!found) missing.add(name);
+        }
+        String[] sampleProviders = {"Aladin", "HDVB", "Gencit", "FanCDN"};
+        java.util.List<String> providerState = new java.util.ArrayList<>();
+        for (String name : sampleProviders) {
+            boolean found = false;
+            for (String item : loaded) if (name.equalsIgnoreCase(item)) { found = true; break; }
+            providerState.add(name + "=" + (found ? "loaded" : "missing"));
+        }
+
+        String[] paths = {"/", "/lampainit.js", "/online.js", "/lite/withsearch"};
+        java.util.List<String> routeState = new java.util.ArrayList<>();
+        boolean route404 = false;
+        for (String path : paths) {
+            int status = probeRouteStatus(path);
+            routeState.add(path + "=" + status);
+            if (status == 404) route404 = true;
+        }
+
+        String report = "modules=" + loaded.size()
+                + "; core=" + (missing.isEmpty() ? "OK" : "missing:" + String.join(",", missing))
+                + "; providers=" + String.join(",", providerState)
+                + "; routes=" + String.join(",", routeState)
+                + (buildError == null ? "" : "; buildInfoError=" + buildError);
+        appendServerLog("[ModuleHealth] " + report + System.lineSeparator()
+                + "[LoadedModules] " + String.join(",", loaded) + System.lineSeparator());
+
+        if (!missing.isEmpty() || route404 || buildError != null)
+            return "ОШИБКА модулей • " + report;
+        return report;
+    }
+
+    private int probeRouteStatus(String path) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL("http://127.0.0.1:9118" + path).openConnection();
+            connection.setConnectTimeout(1800);
+            connection.setReadTimeout(2500);
+            connection.setRequestMethod("GET");
+            return connection.getResponseCode();
+        } catch (Exception error) {
+            return -1;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private boolean probeLocalServer() {
