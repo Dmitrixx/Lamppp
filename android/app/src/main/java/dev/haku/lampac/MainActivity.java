@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private static final String LOCAL_SERVER = "http://127.0.0.1:9118";
     private static final int BG = Color.rgb(10,15,24), PANEL = Color.rgb(22,32,46);
     private WebView web;
+    private LampaAndroidBridge lampaBridge;
     private EditText address;
     private TextView status, pageTitle, pageDescription;
     private LinearLayout content, nav;
@@ -1816,6 +1817,7 @@ public class MainActivity extends Activity {
             try { web.stopLoading(); web.destroy(); } catch (Exception ignored) { }
             web = null;
         }
+        if (lampaBridge != null) { lampaBridge.detach(); lampaBridge = null; }
 
         web = new WebView(this);
         web.setFocusable(true);
@@ -1835,6 +1837,18 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setSupportZoom(false);
 
+        // Only our app-owned loopback Lampac instance gets the privileged AndroidJS bridge.
+        // User-supplied remote servers must never be able to invoke Android intents from WebView.
+        String normalizedBase = normalize(base);
+        if (LOCAL_SERVER.equals(normalizedBase)) {
+            String userAgent = settings.getUserAgentString();
+            if (userAgent == null) userAgent = "";
+            if (!userAgent.toLowerCase(java.util.Locale.ROOT).contains("lampa_client"))
+                settings.setUserAgentString(userAgent + " lampa_client");
+            lampaBridge = new LampaAndroidBridge(this, web);
+            web.addJavascriptInterface(lampaBridge, "AndroidJS");
+        }
+
         android.webkit.CookieManager cookies = android.webkit.CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, true);
@@ -1851,15 +1865,33 @@ public class MainActivity extends Activity {
         web.loadUrl(base.endsWith("/") ? base : base + "/");
         web.requestFocus(View.FOCUS_DOWN);
     }
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (lampaBridge != null) lampaBridge.onActivityResult(requestCode, resultCode, data);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if(web!=null&&e.getAction()==KeyEvent.ACTION_DOWN&&e.getKeyCode()==KeyEvent.KEYCODE_MENU){web.destroy();web=null;showDashboard(selectedSection);return true;}
+        if(web!=null&&e.getAction()==KeyEvent.ACTION_DOWN&&e.getKeyCode()==KeyEvent.KEYCODE_MENU){
+            web.destroy();web=null;
+            if(lampaBridge!=null){lampaBridge.detach();lampaBridge=null;}
+            showDashboard(selectedSection);return true;
+        }
         return super.dispatchKeyEvent(e);
     }
     @Override public void onBackPressed() {
         if(web!=null&&web.canGoBack()){web.goBack();return;}
-        if(web!=null){web.destroy();web=null;showDashboard(selectedSection);return;}
+        if(web!=null){web.destroy();web=null;if(lampaBridge!=null){lampaBridge.detach();lampaBridge=null;}showDashboard(selectedSection);return;}
         if(selectedSection!=0){showDashboard(0);return;} finish();
     }
-    @Override protected void onResume(){super.onResume();if(status!=null)handler.post(statusRefresh);}
+    @Override protected void onResume(){
+        super.onResume();
+        if(web!=null){web.onResume();web.resumeTimers();}
+        if(status!=null && web==null)handler.post(statusRefresh);
+    }
     @Override protected void onPause(){handler.removeCallbacks(statusRefresh);super.onPause();}
+    @Override protected void onDestroy(){
+        handler.removeCallbacks(statusRefresh);
+        if(lampaBridge!=null){lampaBridge.detach();lampaBridge=null;}
+        if(web!=null){try{web.stopLoading();web.destroy();}catch(Exception ignored){}web=null;}
+        super.onDestroy();
+    }
 }
