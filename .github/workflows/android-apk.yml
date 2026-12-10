@@ -76,6 +76,13 @@ jobs:
           grep -Fq 'public String getResp(String index)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'Lampa.Android.httpCall(' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'public void openYoutube(String videoId)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'PATCH".equals(method)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'android-native-http.log' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'readEffective()' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacConfigStore.java
+          grep -Fq 'stripJsonComments(baseText)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacConfigStore.java
+          grep -Fq 'probeModulesAndRoutes()' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'inspectModuleHealth()' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
+          grep -Fq 'LoadedModules' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
 
   build:
     runs-on: ubuntu-24.04
