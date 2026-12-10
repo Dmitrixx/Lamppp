@@ -173,6 +173,489 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final String[] JACRED_TRACKERS = {
+            "Rutracker","Kinozal","NNMClub","Toloka","Selezen","Lostfilm","Animelayer",
+            "Rutor","TorrentBy","Bitru","Megapeer","BigFanGroup","Anilibria","Anifilm"
+    };
+
+    private String trackerLabel(String name) {
+        if ("Rutracker".equals(name)) return "RuTracker";
+        if ("NNMClub".equals(name)) return "NNM-Club";
+        if ("TorrentBy".equals(name)) return "Torrent.by";
+        if ("BigFanGroup".equals(name)) return "BigFanGroup";
+        if ("Animelayer".equals(name)) return "AnimeLayer";
+        return name;
+    }
+
+    private String trackerDefaultHost(String name) {
+        switch(name) {
+            case "Rutor": return "https://rutor.info";
+            case "Megapeer": return "https://megapeer.vip";
+            case "TorrentBy": return "https://torrent.by";
+            case "Kinozal": return "https://kinozal.tv";
+            case "NNMClub": return "https://nnmclub.to";
+            case "Bitru": return "https://bitru.org";
+            case "Toloka": return "https://toloka.to";
+            case "Rutracker": return "https://rutracker.org";
+            case "BigFanGroup": return "https://bigfangroup.org";
+            case "Selezen": return "https://open.selezen.org";
+            case "Lostfilm": return "https://www.lostfilm.tv";
+            case "Anilibria": return "https://www.anilibria.tv";
+            case "Animelayer": return "http://animelayer.ru";
+            case "Anifilm": return "https://anifilm.pro";
+            default: return "";
+        }
+    }
+
+    private boolean trackerDefaultEnabled(String name) {
+        return !"Megapeer".equals(name);
+    }
+
+    private boolean trackerSupportsLogin(String name) {
+        return "Rutracker".equals(name) || "Kinozal".equals(name)
+                || "NNMClub".equals(name) || "Toloka".equals(name)
+                || "Selezen".equals(name) || "Lostfilm".equals(name)
+                || "Animelayer".equals(name);
+    }
+
+    private boolean trackerSupportsTorrentDownloadPriority(String name) {
+        return "Rutor".equals(name) || "TorrentBy".equals(name)
+                || "Selezen".equals(name) || "Rutracker".equals(name);
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    private String trackerAccountSummary(String name, org.json.JSONObject cfg) {
+        if (!trackerSupportsLogin(name)) return "Авторизация адаптером не предусмотрена";
+        org.json.JSONObject login = cfg.optJSONObject("login");
+        boolean user = login != null && hasText(login.optString("u",""));
+        boolean pass = login != null && hasText(login.optString("p",""));
+        boolean cookie = hasText(cfg.optString("cookie",""));
+        if (cookie) return "Cookie сохранена";
+        if (user && pass) return "Логин и пароль сохранены";
+        if (user) return "Логин задан • пароль не задан";
+        return "Аккаунт не настроен";
+    }
+
+    private void renderTrackerAccounts() {
+        heading("Аккаунты трекеров","Учётные записи JacRed/Jackett, зеркала сайтов и индивидуальные прокси");
+        try {
+            LampacConfigStore store = new LampacConfigStore(this);
+            org.json.JSONObject jacred = store.getJacRedConfig();
+            org.json.JSONObject jackett = jacred.optJSONObject("Jackett");
+            if (jackett == null) jackett = new org.json.JSONObject();
+
+            String searchMode = jacred.optString("typesearch","webapi");
+            boolean jackettEnabled = !jacred.optBoolean("disableJackett",true);
+            boolean merge = "jackett".equalsIgnoreCase(jacred.optString("merge",""));
+            content.addView(text("ПОИСК ТОРРЕНТОВ",12,Color.rgb(135,157,180),true));
+            content.addView(text("Режим: "+searchMode.toUpperCase(java.util.Locale.ROOT)
+                    +" • встроенные индексаторы: "+(jackettEnabled?"разрешены":"отключены")
+                    +" • объединение: "+(merge?"включено":"выключено"),
+                    14,Color.rgb(111,245,211),true));
+            addButton("Общие настройки JacRed и режим поиска",true,()->editJacRedGlobalSettings());
+
+            int enabled = 0, auth = 0;
+            for(String name:JACRED_TRACKERS) {
+                org.json.JSONObject cfg=jackett.optJSONObject(name);
+                if(cfg==null) cfg=new org.json.JSONObject();
+                if(cfg.optBoolean("enable",trackerDefaultEnabled(name))) enabled++;
+                org.json.JSONObject login=cfg.optJSONObject("login");
+                if((login!=null&&hasText(login.optString("u",""))&&hasText(login.optString("p","")))
+                        ||hasText(cfg.optString("cookie",""))) auth++;
+            }
+            gap(content,6);
+            content.addView(text("ИНДЕКСАТОРЫ  •  ВКЛЮЧЕНО "+enabled+"/"+JACRED_TRACKERS.length
+                    +"  •  АККАУНТЫ "+auth,12,Color.rgb(135,157,180),true));
+            content.addView(text("Пароли и Cookie не отображаются на экране. Пустое поле при редактировании оставляет ранее сохранённый секрет без изменений.",12,Color.rgb(164,178,196),false));
+            gap(content,8);
+
+            for(String name:JACRED_TRACKERS) {
+                final String tracker=name;
+                org.json.JSONObject cfg=jackett.optJSONObject(name);
+                if(cfg==null) cfg=new org.json.JSONObject();
+                LinearLayout row=new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12),dp(7),dp(12),dp(7));
+                row.setBackground(shape(PANEL,Color.rgb(49,68,87)));
+                LinearLayout info=new LinearLayout(this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                TextView title=text(trackerLabel(name),15,Color.WHITE,true);
+                info.addView(title);
+                TextView subtitle=text(trackerAccountSummary(name,cfg),11,Color.rgb(164,178,196),false);
+                info.addView(subtitle);
+                row.addView(info,new LinearLayout.LayoutParams(0,dp(58),1));
+
+                Switch toggle=new Switch(this);
+                toggle.setChecked(cfg.optBoolean("enable",trackerDefaultEnabled(name)));
+                toggle.setText(toggle.isChecked()?"Вкл.":"Выкл.");
+                toggle.setTextColor(Color.rgb(164,178,196));
+                toggle.setOnCheckedChangeListener((view,on)->{
+                    try {
+                        org.json.JSONObject updated=store.getJacRedTrackerConfig(tracker);
+                        updated.put("enable",on);
+                        if(!hasText(updated.optString("host",""))) updated.put("host",trackerDefaultHost(tracker));
+                        store.saveJacRedTrackerConfig(tracker,updated);
+                        prefs.edit().putBoolean("config_restart_pending",true).apply();
+                        toggle.setText(on?"Вкл.":"Выкл.");
+                        if(status!=null) status.setText("JacRed изменён • нужен перезапуск Lampac");
+                    } catch(Exception error) {
+                        toggle.setOnCheckedChangeListener(null);
+                        toggle.setChecked(!on);
+                        Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
+                    }
+                });
+                row.addView(toggle);
+                Button edit=button("Настроить",false,()->editTrackerAccount(tracker));
+                edit.setTextSize(12);
+                edit.setMinHeight(dp(42));
+                row.addView(edit);
+                LinearLayout.LayoutParams rp=lp(-1,-2);
+                rp.bottomMargin=dp(6);
+                content.addView(row,rp);
+            }
+
+            gap(content,12);
+            addButton("Применить изменения • перезапустить Lampac",true,()->confirmRestartForConfig());
+            content.addView(text("Учётные данные хранятся в локальном init.conf внутри Debian. Не отправляйте init.conf и резервные копии третьим лицам: в них могут находиться пароли, Cookie и адреса прокси.",12,Color.rgb(255,190,120),false));
+        } catch(Exception error) {
+            content.addView(text("Не удалось открыть аккаунты JacRed: "+error.getMessage(),14,Color.rgb(255,170,120),false));
+            addButton("Открыть редактор init.conf",false,()->editRawConfig());
+        }
+    }
+
+    private void editJacRedGlobalSettings() {
+        final LampacConfigStore store;
+        final org.json.JSONObject config;
+        final org.json.JSONObject jackett;
+        try {
+            store=new LampacConfigStore(this);
+            config=store.getJacRedConfig();
+            org.json.JSONObject value=config.optJSONObject("Jackett");
+            jackett=value==null?new org.json.JSONObject():new org.json.JSONObject(value.toString());
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось прочитать JacRed: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        LinearLayout fields=new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        fields.addView(text("РЕЖИМ ПОИСКА",12,Color.rgb(111,245,211),true));
+        String[] modes={"webapi • внешний JacRed","jackett • только встроенные трекеры","red • backend JacRed"};
+        String[] values={"webapi","jackett","red"};
+        android.widget.Spinner mode=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> modeAdapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,modes);
+        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        mode.setAdapter(modeAdapter);
+        String currentMode=config.optString("typesearch","webapi");
+        int selected=0;
+        for(int i=0;i<values.length;i++) if(values[i].equals(currentMode)) selected=i;
+        mode.setSelection(selected);
+        fields.addView(mode);
+        fields.addView(text("webapi — внешний API; jackett — только встроенные индексаторы; red — backend JacRed. Для объединения webapi/red со встроенными трекерами включите соответствующий переключатель.",12,Color.rgb(164,178,196),false));
+        gap(fields,10);
+
+        Switch useJackett=new Switch(this);
+        useJackett.setText("Разрешить встроенные индексаторы Jackett");
+        useJackett.setTextColor(Color.WHITE);
+        useJackett.setChecked(!config.optBoolean("disableJackett",true));
+        fields.addView(useJackett);
+        gap(fields,6);
+        Switch merge=new Switch(this);
+        merge.setText("Объединять внешний поиск со встроенными трекерами");
+        merge.setTextColor(Color.WHITE);
+        merge.setChecked("jackett".equalsIgnoreCase(config.optString("merge","")));
+        fields.addView(merge);
+        fields.addView(text("Для режима «jackett» встроенные трекеры уже являются основным поиском, поэтому объединение не требуется.",12,Color.rgb(164,178,196),false));
+        gap(fields,10);
+
+        fields.addView(text("ПОИСК И ТАЙМАУТЫ",12,Color.rgb(111,245,211),true));
+        EditText cache=torrentNumberField(fields,"Кэш результатов, минут",jackett.optInt("cacheToMinutes",5),"0–120");
+        EditText timeout=torrentNumberField(fields,"Таймаут запроса к трекеру, секунд",jackett.optInt("timeoutSeconds",8),"3–60");
+        String[] searchLabels={"query • исходная строка","title • название","title_original • оригинальное название"};
+        String[] searchValues={"query","title","title_original"};
+        android.widget.Spinner searchLang=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> langAdapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,searchLabels);
+        langAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        searchLang.setAdapter(langAdapter);
+        String lang=jackett.optString("search_lang","query");
+        int langIndex=0;
+        for(int i=0;i<searchValues.length;i++)if(searchValues[i].equals(lang))langIndex=i;
+        searchLang.setSelection(langIndex);
+        fields.addView(text("Поисковый запрос",13,Color.rgb(111,245,211),true));
+        fields.addView(searchLang);
+        gap(fields,10);
+
+        fields.addView(text("ИНТЕГРАЦИЯ С LAMPA",12,Color.rgb(111,245,211),true));
+        org.json.JSONObject lampa;
+        try { lampa=store.getModuleConfig("LampaWeb"); }
+        catch(Exception error) { lampa=new org.json.JSONObject(); }
+        org.json.JSONObject plugins=lampa.optJSONObject("initPlugins");
+        Switch lampaPlugin=new Switch(this);
+        lampaPlugin.setText("Включить JacRed в меню источников Lampa");
+        lampaPlugin.setTextColor(Color.WHITE);
+        lampaPlugin.setChecked(plugins!=null&&plugins.optBoolean("jacred",false));
+        fields.addView(lampaPlugin);
+
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Общие настройки JacRed")
+                .setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+            try {
+                int modeIndex=mode.getSelectedItemPosition();
+                String selectedMode=values[Math.max(0,Math.min(modeIndex,values.length-1))];
+                int cacheMinutes=Integer.parseInt(cache.getText().toString().trim());
+                int timeoutSeconds=Integer.parseInt(timeout.getText().toString().trim());
+                if(cacheMinutes<0||cacheMinutes>120)throw new IllegalArgumentException("Кэш должен быть от 0 до 120 минут.");
+                if(timeoutSeconds<3||timeoutSeconds>60)throw new IllegalArgumentException("Таймаут должен быть от 3 до 60 секунд.");
+                config.put("typesearch",selectedMode);
+                if("jackett".equals(selectedMode)) {
+                    config.remove("merge");
+                    config.put("disableJackett",false);
+                } else {
+                    if(merge.isChecked())config.put("merge","jackett");else config.remove("merge");
+                    config.put("disableJackett",!useJackett.isChecked());
+                }
+                jackett.put("cacheToMinutes",cacheMinutes);
+                jackett.put("timeoutSeconds",timeoutSeconds);
+                jackett.put("search_lang",searchValues[searchLang.getSelectedItemPosition()]);
+                config.put("Jackett",jackett);
+                store.saveJacRedConfigAndLampaPlugin(config,lampaPlugin.isChecked());
+                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                Toast.makeText(this,"Настройки JacRed сохранены. Перезапустите Lampac.",Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+            } catch(Exception error) {
+                Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
+    }
+
+    private EditText trackerField(LinearLayout parent,String label,String value,String hint,boolean secret,boolean multiline) {
+        parent.addView(text(label,13,Color.rgb(111,245,211),true));
+        EditText input=new EditText(this);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.GRAY);
+        input.setTextSize(14);
+        input.setSingleLine(!multiline);
+        input.setPadding(dp(10),dp(8),dp(10),dp(8));
+        input.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        if(secret) {
+            input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    |(multiline?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:0));
+            input.setHint(hint);
+        } else {
+            input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                    |(multiline?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS:0));
+            if(value!=null)input.setText(value);
+            input.setHint(hint);
+        }
+        if(multiline) {
+            input.setMinLines(2);
+            input.setGravity(Gravity.TOP|Gravity.START);
+            input.setTypeface(android.graphics.Typeface.MONOSPACE);
+        }
+        parent.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        gap(parent,7);
+        return input;
+    }
+
+    private Switch trackerSwitch(LinearLayout parent,String label,boolean checked) {
+        Switch toggle=new Switch(this);
+        toggle.setText(label);
+        toggle.setTextColor(Color.WHITE);
+        toggle.setChecked(checked);
+        parent.addView(toggle);
+        gap(parent,5);
+        return toggle;
+    }
+
+    private void editTrackerAccount(String trackerName) {
+        final LampacConfigStore store;
+        final org.json.JSONObject current;
+        try {
+            store=new LampacConfigStore(this);
+            current=store.getJacRedTrackerConfig(trackerName);
+            if(!hasText(current.optString("host","")))current.put("host",trackerDefaultHost(trackerName));
+        } catch(Exception error) {
+            Toast.makeText(this,"Не удалось открыть "+trackerLabel(trackerName)+": "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        LinearLayout fields=new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        Switch enabled=trackerSwitch(fields,"Использовать трекер в поиске",current.optBoolean("enable",trackerDefaultEnabled(trackerName)));
+        EditText host=trackerField(fields,"Адрес сайта / зеркало",current.optString("host",trackerDefaultHost(trackerName)),"https://tracker.example",false,false);
+        Switch monitor=trackerSwitch(fields,"Проверять доступность трекера",current.optBoolean("monitor_showdown",true));
+
+        org.json.JSONObject login=current.optJSONObject("login");
+        if(login==null)login=new org.json.JSONObject();
+        final org.json.JSONObject loginObject=login;
+        boolean loginSupported=trackerSupportsLogin(trackerName);
+        EditText username=null,password=null,cookie=null;
+        Switch clearPassword=null,clearCookie=null,clearLogin=null;
+        if(loginSupported) {
+            fields.addView(text("УЧЁТНАЯ ЗАПИСЬ",12,Color.rgb(111,245,211),true));
+            username=trackerField(fields,"Логин",login.optString("u",""),"Имя пользователя",false,false);
+            password=trackerField(fields,"Пароль",null,hasText(login.optString("p",""))?"Сохранён • пустое поле не меняет пароль":"Введите пароль",true,false);
+            clearLogin=trackerSwitch(fields,"Удалить логин и пароль",false);
+            clearPassword=trackerSwitch(fields,"Удалить только пароль",false);
+            cookie=trackerField(fields,"Cookie (вместо автоматического входа)",null,
+                    hasText(current.optString("cookie",""))?"Cookie сохранена • вставьте новую или отметьте удаление":"Вставьте полную строку Cookie",true,true);
+            clearCookie=trackerSwitch(fields,"Удалить сохранённую Cookie",false);
+            fields.addView(text("Автоматический вход через login.u/login.p поддерживается текущим кодом адаптеров RuTracker, Kinozal, NNM-Club, Toloka, Selezen, Lostfilm и AnimeLayer. Cookie имеет приоритет над автоматическим входом.",12,Color.rgb(164,178,196),false));
+        } else {
+            fields.addView(text("В текущем адаптере этого индексатора автоматический вход по логину/паролю не реализован. Адрес, прокси и параметры поиска доступны.",12,Color.rgb(164,178,196),false));
+        }
+
+        Switch useProxy=trackerSwitch(fields,"Использовать прокси для запросов",current.optBoolean("useproxy",false));
+        Switch useProxyStream=trackerSwitch(fields,"Использовать прокси для потоковых запросов",current.optBoolean("useproxystream",false));
+        EditText globalProxy=trackerField(fields,"Имя глобального прокси (необязательно)",current.optString("globalnameproxy",""),"Например: proxy1",false,false);
+
+        fields.addView(text("ПРИОРИТЕТ СКАЧИВАНИЯ",12,Color.rgb(111,245,211),true));
+        String[] priorities={"Автоматически / Magnet","Загружать .torrent, если поддерживается"};
+        android.widget.Spinner priority=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> priorityAdapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,priorities);
+        priorityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        priority.setAdapter(priorityAdapter);
+        priority.setSelection("torrent".equalsIgnoreCase(current.optString("priority",""))?1:0);
+        fields.addView(priority);
+        fields.addView(text(trackerSupportsTorrentDownloadPriority(trackerName)
+                ?"Для этого трекера адаптер умеет запрашивать .torrent вместо прямой Magnet-ссылки."
+                :"Адаптер может игнорировать этот параметр; оставьте автоматический режим.",12,Color.rgb(164,178,196),false));
+        gap(fields,7);
+
+        addButtonToLayout(fields,"Настроить отдельный прокси",false,()->editTrackerProxy(current,trackerName));
+
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(fields);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Аккаунт • "+trackerLabel(trackerName))
+                .setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();
+        final EditText fUser=username,fPassword=password,fCookie=cookie,fHost=host,fGlobal=globalProxy;
+        final Switch fClearPassword=clearPassword,fClearCookie=clearCookie,fClearLogin=clearLogin;
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+            try {
+                String hostValue=fHost.getText().toString().trim();
+                java.net.URL parsed=new java.net.URL(hostValue);
+                if(!("http".equalsIgnoreCase(parsed.getProtocol())||"https".equalsIgnoreCase(parsed.getProtocol()))
+                        ||!hasText(parsed.getHost()))throw new IllegalArgumentException("Укажите полный адрес http:// или https://.");
+                current.put("host",hostValue);
+                current.put("enable",enabled.isChecked());
+                current.put("monitor_showdown",monitor.isChecked());
+                current.put("useproxy",useProxy.isChecked());
+                current.put("useproxystream",useProxyStream.isChecked());
+                String proxyName=fGlobal.getText().toString().trim();
+                if(proxyName.isEmpty())current.remove("globalnameproxy");else current.put("globalnameproxy",proxyName);
+
+                if(loginSupported) {
+                    String userValue=fUser.getText().toString().trim();
+                    String passValue=fPassword.getText().toString();
+                    if(fClearLogin.isChecked()) {
+                        loginObject.remove("u");
+                        loginObject.remove("p");
+                    } else {
+                        if(!userValue.isEmpty())loginObject.put("u",userValue);
+                        if(fClearPassword.isChecked())loginObject.remove("p");
+                        else if(!passValue.isEmpty())loginObject.put("p",passValue);
+                    }
+                    if(loginObject.length()==0)current.remove("login");else current.put("login",loginObject);
+                    String cookieValue=fCookie.getText().toString().trim();
+                    if(fClearCookie.isChecked())current.remove("cookie");
+                    else if(!cookieValue.isEmpty())current.put("cookie",cookieValue);
+                }
+                if(priority.getSelectedItemPosition()==1&&trackerSupportsTorrentDownloadPriority(trackerName))
+                    current.put("priority","torrent");
+                else current.remove("priority");
+
+                store.saveJacRedTrackerConfig(trackerName,current);
+                prefs.edit().putBoolean("config_restart_pending",true).apply();
+                Toast.makeText(this,"Настройки "+trackerLabel(trackerName)+" сохранены. Перезапустите Lampac.",Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+                showDashboard(4);
+            } catch(Exception error) {
+                Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
+    }
+
+    private void addButtonToLayout(LinearLayout parent,String label,boolean primary,Runnable action) {
+        Button value=button(label,primary,action);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.bottomMargin=dp(7);
+        parent.addView(value,params);
+    }
+
+    private void editTrackerProxy(org.json.JSONObject tracker,String trackerName) {
+        org.json.JSONObject current=tracker.optJSONObject("proxy");
+        if(current==null)current=new org.json.JSONObject();
+        final org.json.JSONObject proxy=new org.json.JSONObject(current.toString());
+        LinearLayout fields=new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        EditText name=trackerField(fields,"Имя прокси",proxy.optString("name",""),"Например: tracker-proxy",false,false);
+        EditText url=trackerField(fields,"URL прокси",proxy.optString("url",""),"http://user:pass@host:port или SOCKS URL",false,false);
+        EditText pattern=trackerField(fields,"Регулярное выражение адресов",proxy.optString("pattern",""),"Необязательно",false,false);
+        EditText file=trackerField(fields,"Файл со списком прокси",proxy.optString("file",""),"Абсолютный путь внутри Debian",false,false);
+        EditText refresh=trackerField(fields,"URL обновления списка",proxy.optString("refresh_uri",""),"Необязательно",false,false);
+        EditText list=trackerField(fields,"Список прокси • один адрес на строку",
+                proxy.optJSONArray("list")==null?"":proxy.optJSONArray("list").join("\n").replace("\"",""),
+                "http://host:port\nsocks5://host:port",false,true);
+        EditText username=trackerField(fields,"Логин прокси",proxy.optString("username",""),"Необязательно",false,false);
+        EditText password=trackerField(fields,"Пароль прокси",null,
+                hasText(proxy.optString("password",""))?"Сохранён • пустое поле оставляет пароль":"Введите пароль",true,false);
+        Switch useAuth=trackerSwitch(fields,"Использовать авторизацию прокси",proxy.optBoolean("useAuth",false));
+        Switch bypass=trackerSwitch(fields,"Не использовать прокси для локальных адресов",proxy.optBoolean("BypassOnLocal",false));
+        EditText maxErrors=trackerField(fields,"Максимум ошибок запроса",
+                String.valueOf(proxy.optInt("maxRequestError",2)),"0–20",false,false);
+        EditText attempts=trackerField(fields,"Число попыток обновления прокси",
+                String.valueOf(proxy.optInt("actions_attempts",6)),"1–20",false,false);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Прокси • "+trackerLabel(trackerName))
+                .setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+            try {
+                int errors=Integer.parseInt(maxErrors.getText().toString().trim());
+                int retries=Integer.parseInt(attempts.getText().toString().trim());
+                if(errors<0||errors>20)throw new IllegalArgumentException("Максимум ошибок: 0–20.");
+                if(retries<1||retries>20)throw new IllegalArgumentException("Число попыток: 1–20.");
+                putOptional(proxy,"name",name.getText().toString());
+                putOptional(proxy,"url",url.getText().toString());
+                putOptional(proxy,"pattern",pattern.getText().toString());
+                putOptional(proxy,"file",file.getText().toString());
+                putOptional(proxy,"refresh_uri",refresh.getText().toString());
+                putOptional(proxy,"username",username.getText().toString());
+                String pass=password.getText().toString();
+                if(!pass.isEmpty())proxy.put("password",pass);
+                proxy.put("useAuth",useAuth.isChecked());
+                proxy.put("BypassOnLocal",bypass.isChecked());
+                proxy.put("maxRequestError",errors);
+                proxy.put("actions_attempts",retries);
+                org.json.JSONArray items=new org.json.JSONArray();
+                for(String line:list.getText().toString().replace("\r","").split("\n"))if(!line.trim().isEmpty())items.put(line.trim());
+                if(items.length()==0)proxy.remove("list");else proxy.put("list",items);
+                tracker.put("proxy",proxy);
+                dialog.dismiss();
+            } catch(Exception error) {
+                Toast.makeText(this,"Параметры прокси не сохранены: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
+    }
+
+    private void putOptional(org.json.JSONObject object,String key,String raw) throws org.json.JSONException {
+        String value=raw==null?"":raw.trim();
+        if(value.isEmpty())object.remove(key);else object.put(key,value);
+    }
+
     private void renderTorrentSettings() {
         heading("Торренты","Встроенный TorrServer и параметры BitTorrent для просмотра на Android TV");
         try {
