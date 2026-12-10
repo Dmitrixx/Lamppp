@@ -1,12 +1,12 @@
 # Vimu integration in the embedded Lampa client
 
-Status: implemented in the `player` branch; Android build and device playback still require verification.
+Status: implemented in the `player` branch; CI build passed before native HTTP bridge expansion. The new API-16 HTTP bridge change is awaiting a fresh Android build and device playback verification.
 
 ## How it works
 
 The local Lampac-served Lampa page is identified as an Android Lampa client by appending `lampa_client` to the WebView user agent. This activates the Android platform options in Lampa.
 
-The local WebView exposes a small `AndroidJS` bridge at API level 10. It intentionally advertises only methods implemented by this app: `appVersion`, `exit`, `openTorrentLink`, and `openPlayer`. Newer bridge methods are not advertised, so Lampa does not call unimplemented voice, native HTTP, or TV-channel methods.
+The local WebView exposes a small `AndroidJS` bridge at API level 16. It intentionally advertises only methods implemented by this app: `appVersion`, `exit`, `openTorrentLink`, and `openPlayer`. Newer bridge methods are not advertised, so Lampa does not call unimplemented voice, native HTTP, or TV-channel methods.
 
 When Lampa requests Android playback:
 
