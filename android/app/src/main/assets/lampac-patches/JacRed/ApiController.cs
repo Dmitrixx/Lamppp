@@ -66,7 +66,7 @@ namespace JacRed.Controllers
                 {
                     var invalid = new TrackerMonitorState { reachable = false, checkedAt = DateTime.UtcNow, message = "Некорректный адрес сайта" };
                     ModInit.TrackerMonitorStates[name] = invalid;
-                    settings.showdown = true;
+                    settings.showdown = settings.monitor_showdown;
                     return response("unavailable", false, invalid.message, invalid.checkedAt);
                 }
 
@@ -78,7 +78,7 @@ namespace JacRed.Controllers
                     checkedAt = DateTime.UtcNow,
                     message = html != null ? "Сайт отвечает. Авторизация аккаунта отдельно не проверялась." : "Нет ответа за 5 секунд"
                 };
-                settings.showdown = !result.reachable;
+                settings.showdown = settings.monitor_showdown && !result.reachable;
                 ModInit.TrackerMonitorStates[name] = result;
                 return response(result.reachable ? "available" : "unavailable", result.reachable, result.message, result.checkedAt);
             }
@@ -88,7 +88,7 @@ namespace JacRed.Controllers
                 {
                     reachable = false, checkedAt = DateTime.UtcNow, message = "Ошибка запроса: " + ex.GetType().Name
                 };
-                settings.showdown = true;
+                settings.showdown = settings.monitor_showdown;
                 ModInit.TrackerMonitorStates[name] = failed;
                 return response("unavailable", false, failed.message, failed.checkedAt);
             }
