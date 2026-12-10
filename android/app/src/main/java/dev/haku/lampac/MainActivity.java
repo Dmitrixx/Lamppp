@@ -243,6 +243,10 @@ public class MainActivity extends Activity {
         heading("Аккаунты трекеров","Учётные записи JacRed/Jackett, зеркала сайтов и индивидуальные прокси");
         try {
             LampacConfigStore store = new LampacConfigStore(this);
+            if(!store.hasModule("JacRed")) {
+                content.addView(text("Модуль JacRed не найден в установленном Lampac. Установите модуль и перезапустите сервер.",14,Color.rgb(255,190,120),false));
+                return;
+            }
             org.json.JSONObject jacred = store.getJacRedConfig();
             org.json.JSONObject jackett = jacred.optJSONObject("Jackett");
             if (jackett == null) jackett = new org.json.JSONObject();
@@ -588,6 +592,11 @@ public class MainActivity extends Activity {
                     String cookieValue=fCookie.getText().toString().trim();
                     if(fClearCookie.isChecked())current.remove("cookie");
                     else if(!cookieValue.isEmpty())current.put("cookie",cookieValue);
+                    boolean hasLogin=hasText(loginObject.optString("u",""));
+                    boolean hasPassword=hasText(loginObject.optString("p",""));
+                    boolean hasCookie=hasText(current.optString("cookie",""));
+                    if(hasLogin!=hasPassword && !hasCookie)
+                        throw new IllegalArgumentException("Для автоматического входа заполните и логин, и пароль либо используйте Cookie.");
                 }
                 if(priority.getSelectedItemPosition()==1&&trackerSupportsTorrentDownloadPriority(trackerName))
                     current.put("priority","torrent");
