@@ -209,7 +209,7 @@ public final class LampaAndroidBridge {
             if (method.isEmpty()) method = requestBody == null ? "GET" : "POST";
             if ("GET".equals(method) || "HEAD".equals(method)) requestBody = null;
             if (!("GET".equals(method) || "HEAD".equals(method) || "POST".equals(method)
-                    || "PUT".equals(method) || "DELETE".equals(method)
+                    || "PUT".equals(method) || "PATCH".equals(method) || "DELETE".equals(method)
                     || "OPTIONS".equals(method))) {
                 throw new IllegalArgumentException("Unsupported HTTP method: " + method);
             }
