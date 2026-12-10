@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Shared.Services.Pools.Json;
+using System.Net;
+using JacRed.Models.AppConf;
 
 namespace JacRed.Controllers
 {
