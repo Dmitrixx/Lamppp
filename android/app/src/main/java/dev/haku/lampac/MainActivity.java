@@ -344,6 +344,12 @@ public class MainActivity extends Activity {
         LinearLayout fields=new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
+        fields.addView(text("ВНЕШНИЙ JACRED • НЕОБЯЗАТЕЛЬНО",12,Color.rgb(111,245,211),true));
+        EditText webApiHost=trackerField(fields,"Адрес внешнего JacRed",config.optString("webApiHost",""),"http://server:9118",false,false);
+        EditText webApiKey=trackerField(fields,"API-ключ внешнего JacRed",null,
+                hasText(config.optString("webApiKey",""))?"Ключ сохранён • пустое поле оставляет его":"Необязательно",true,false);
+        Switch clearWebApiKey=trackerSwitch(fields,"Удалить сохранённый API-ключ",false);
+        gap(fields,6);
         fields.addView(text("РЕЖИМ ПОИСКА",12,Color.rgb(111,245,211),true));
         String[] modes={"webapi • внешний JacRed","jackett • только встроенные трекеры","red • backend JacRed"};
         String[] values={"webapi","jackett","red"};
@@ -418,9 +424,20 @@ public class MainActivity extends Activity {
                     config.remove("merge");
                     config.put("disableJackett",false);
                 } else {
-                    if(merge.isChecked())config.put("merge","jackett");else config.remove("merge");
+                    boolean mergeJackett=merge.isChecked()&&useJackett.isChecked();
+                    if(mergeJackett)config.put("merge","jackett");else config.remove("merge");
                     config.put("disableJackett",!useJackett.isChecked());
                 }
+                String externalHost=webApiHost.getText().toString().trim();
+                if(!externalHost.isEmpty()) {
+                    java.net.URL externalUrl=new java.net.URL(externalHost);
+                    if(!("http".equalsIgnoreCase(externalUrl.getProtocol())||"https".equalsIgnoreCase(externalUrl.getProtocol()))
+                            ||!hasText(externalUrl.getHost()))throw new IllegalArgumentException("Адрес внешнего JacRed должен начинаться с http:// или https://.");
+                    config.put("webApiHost",externalHost);
+                } else config.remove("webApiHost");
+                String externalKey=webApiKey.getText().toString();
+                if(clearWebApiKey.isChecked())config.remove("webApiKey");
+                else if(!externalKey.isEmpty())config.put("webApiKey",externalKey);
                 jackett.put("cacheToMinutes",cacheMinutes);
                 jackett.put("timeoutSeconds",timeoutSeconds);
                 jackett.put("search_lang",searchValues[searchLang.getSelectedItemPosition()]);
@@ -593,6 +610,16 @@ public class MainActivity extends Activity {
         parent.addView(value,params);
     }
 
+    private String stringArrayLines(org.json.JSONArray values) {
+        if(values==null)return "";
+        StringBuilder result=new StringBuilder();
+        for(int i=0;i<values.length();i++) {
+            if(i>0)result.append('\\n');
+            result.append(values.optString(i,""));
+        }
+        return result.toString();
+    }
+
     private void editTrackerProxy(org.json.JSONObject tracker,String trackerName) {
         org.json.JSONObject current=tracker.optJSONObject("proxy");
         if(current==null)current=new org.json.JSONObject();
@@ -606,7 +633,7 @@ public class MainActivity extends Activity {
         EditText file=trackerField(fields,"Файл со списком прокси",proxy.optString("file",""),"Абсолютный путь внутри Debian",false,false);
         EditText refresh=trackerField(fields,"URL обновления списка",proxy.optString("refresh_uri",""),"Необязательно",false,false);
         EditText list=trackerField(fields,"Список прокси • один адрес на строку",
-                proxy.optJSONArray("list")==null?"":proxy.optJSONArray("list").join("\n").replace("\"",""),
+                stringArrayLines(proxy.optJSONArray("list")),
                 "http://host:port\nsocks5://host:port",false,true);
         EditText username=trackerField(fields,"Логин прокси",proxy.optString("username",""),"Необязательно",false,false);
         EditText password=trackerField(fields,"Пароль прокси",null,
@@ -617,6 +644,10 @@ public class MainActivity extends Activity {
                 String.valueOf(proxy.optInt("maxRequestError",2)),"0–20",false,false);
         EditText attempts=trackerField(fields,"Число попыток обновления прокси",
                 String.valueOf(proxy.optInt("actions_attempts",6)),"1–20",false,false);
+        EditText patternAuth=trackerField(fields,"Шаблон авторизации прокси",proxy.optString("pattern_auth",""),"Оставьте пустым для стандартного",false,true);
+        EditText actions=trackerField(fields,"Действия обновления прокси • JSON",null,
+                proxy.optJSONArray("actions")==null?"Необязательно • например []":"Оставьте пустым, чтобы сохранить текущие действия",false,true);
+        if(proxy.optJSONArray("actions")!=null)actions.setText(proxy.optJSONArray("actions").toString());
         ScrollView scroll=new ScrollView(this);
         scroll.addView(fields);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Прокси • "+trackerLabel(trackerName))
@@ -639,6 +670,9 @@ public class MainActivity extends Activity {
                 proxy.put("BypassOnLocal",bypass.isChecked());
                 proxy.put("maxRequestError",errors);
                 proxy.put("actions_attempts",retries);
+                putOptional(proxy,"pattern_auth",patternAuth.getText().toString());
+                String actionJson=actions.getText().toString().trim();
+                if(!actionJson.isEmpty())proxy.put("actions",new org.json.JSONArray(actionJson));
                 org.json.JSONArray items=new org.json.JSONArray();
                 for(String line:list.getText().toString().replace("\r","").split("\n"))if(!line.trim().isEmpty())items.put(line.trim());
                 if(items.length()==0)proxy.remove("list");else proxy.put("list",items);
