@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -15,24 +16,32 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Small, deliberately versioned Android bridge for the embedded Lampa client.
  *
- * Bridge level 10 implements the Lampa AndroidJS contract used for opening a
- * player and a torrent link. Higher bridge levels are not advertised until
- * their additional AndroidJS methods are implemented.
+ * Bridge level 16 implements the AndroidJS methods used by this Lampa build:
+ * external video/torrent launch plus native HTTP requests used to load plugins.
+ * Higher bridge levels are not advertised until their methods are implemented.
  */
 public final class LampaAndroidBridge {
     private static final int VIMU_REQUEST_CODE = 7421;
-    private static final String BRIDGE_VERSION = "1.1.11-10";
+    private static final String BRIDGE_VERSION = "1.1.12-16";
     private static final String VIMU_PLAYLIST_MIME = "application/vnd.gtvbox.filelist";
     private static final String[] VIMU_PACKAGES = {
             "net.gtvbox.videoplayer",
@@ -41,6 +50,8 @@ public final class LampaAndroidBridge {
     };
 
     private final WeakReference<MainActivity> activityRef;
+    private final ExecutorService httpExecutor = Executors.newFixedThreadPool(4);
+    private final ConcurrentHashMap<String, String> httpResponses = new ConcurrentHashMap<>();
     private WebView webView;
     private JSONObject pendingData;
     private String pendingLink;
@@ -60,6 +71,251 @@ public final class LampaAndroidBridge {
     public void exit() {
         MainActivity activity = activityRef.get();
         if (activity != null) activity.runOnUiThread(activity::finish);
+    }
+
+    /** Native HTTP request API required by Lampa Android bridge level 16. */
+    @JavascriptInterface
+    public void httpReq(String requestJson, int returnIndex) {
+        final JSONObject params;
+        try {
+            params = new JSONObject(requestJson == null || requestJson.trim().isEmpty()
+                    ? "{}" : requestJson);
+            String requestUrl = params.optString("url", "");
+            if (requestUrl.isEmpty()) throw new IllegalArgumentException("URL cannot be empty");
+            httpExecutor.execute(() -> performHttpRequest(params, returnIndex));
+        } catch (Exception error) {
+            storeHttpError(returnIndex, 0, "Invalid native HTTP request: " + safeMessage(error), "");
+            dispatchHttpResult(returnIndex, false);
+        }
+    }
+
+    /** Lampa calls this synchronously from Android.httpCall after the async request completes. */
+    @JavascriptInterface
+    public String getResp(String index) {
+        if (index == null) return "";
+        String result = httpResponses.remove(index);
+        return result == null ? "" : result;
+    }
+
+    @JavascriptInterface
+    public boolean supportsHttpBodyEncoding(String encoding) {
+        return "base64".equalsIgnoreCase(encoding);
+    }
+
+    @JavascriptInterface
+    public void openYoutube(String videoId) {
+        MainActivity activity = activityRef.get();
+        if (activity == null || videoId == null || videoId.trim().isEmpty()) return;
+        String target = videoId.startsWith("http://") || videoId.startsWith("https://")
+                ? videoId : "https://www.youtube.com/watch?v=" + Uri.encode(videoId);
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
+            activity.runOnUiThread(() -> {
+                try { activity.startActivity(intent); }
+                catch (Exception error) {
+                    Toast.makeText(activity, "Не удалось открыть YouTube: " + safeMessage(error),
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (Exception error) {
+            Toast.makeText(activity, "Некорректная ссылка YouTube.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** This embedded client does not keep a persistent default-player selection. */
+    @JavascriptInterface
+    public void clearDefaultPlayer() {
+        // Playback target is resolved from installed Vimu packages on every request.
+    }
+
+    private void performHttpRequest(JSONObject params, int returnIndex) {
+        HttpURLConnection connection = null;
+        int status = 0;
+        try {
+            String requestUrl = params.optString("url", "");
+            URL url = new URL(requestUrl);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(true);
+
+            int timeout = params.optInt("timeout", 15000);
+            timeout = Math.max(1000, Math.min(timeout, 120000));
+            connection.setConnectTimeout(timeout);
+            connection.setReadTimeout(timeout);
+
+            String method = params.optString("method", params.optString("type", ""))
+                    .trim().toUpperCase(Locale.ROOT);
+            Object postData = params.opt("post_data");
+            String bodyEncoding = params.optString("bodyEncoding", "");
+            byte[] requestBody = null;
+            String contentType = params.optString("contentType", "");
+
+            if (postData != null && postData != JSONObject.NULL) {
+                String bodyText;
+                if (postData instanceof JSONObject || postData instanceof JSONArray) {
+                    bodyText = postData.toString();
+                    if (contentType.isEmpty()) contentType = "application/json";
+                } else {
+                    bodyText = String.valueOf(postData);
+                    if (contentType.isEmpty()) {
+                        try { new JSONObject(bodyText); contentType = "application/json"; }
+                        catch (Exception ignored) { contentType = "application/x-www-form-urlencoded"; }
+                    }
+                }
+                if ("base64".equalsIgnoreCase(bodyEncoding)) {
+                    requestBody = java.util.Base64.getDecoder().decode(bodyText);
+                    if (contentType.isEmpty()) contentType = "application/octet-stream";
+                } else {
+                    requestBody = bodyText.getBytes(StandardCharsets.UTF_8);
+                }
+            }
+
+            if (method.isEmpty()) method = requestBody == null ? "GET" : "POST";
+            if ("GET".equals(method) || "HEAD".equals(method)) requestBody = null;
+            if (!("GET".equals(method) || "HEAD".equals(method) || "POST".equals(method)
+                    || "PUT".equals(method) || "DELETE".equals(method)
+                    || "OPTIONS".equals(method))) {
+                throw new IllegalArgumentException("Unsupported HTTP method: " + method);
+            }
+            connection.setRequestMethod(method);
+
+            JSONObject headers = params.optJSONObject("headers");
+            boolean hasUserAgent = false;
+            if (headers != null) {
+                Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    String value = headers.optString(key, "");
+                    if (value.isEmpty() || "content-length".equalsIgnoreCase(key)
+                            || "host".equalsIgnoreCase(key) || "connection".equalsIgnoreCase(key)
+                            || "transfer-encoding".equalsIgnoreCase(key)) continue;
+                    connection.setRequestProperty(key, value);
+                    if ("user-agent".equalsIgnoreCase(key)) hasUserAgent = true;
+                }
+            }
+
+            if (!hasUserAgent) {
+                String userAgent = null;
+                WebView current = webView;
+                try { if (current != null) userAgent = current.getSettings().getUserAgentString(); }
+                catch (Exception ignored) { }
+                if (userAgent != null && !userAgent.isEmpty())
+                    connection.setRequestProperty("User-Agent", userAgent);
+            }
+
+            try {
+                String cookie = CookieManager.getInstance().getCookie(requestUrl);
+                if (cookie != null && !cookie.isEmpty()
+                        && (headers == null || !headers.has("Cookie"))) {
+                    connection.setRequestProperty("Cookie", cookie);
+                }
+            } catch (Exception ignored) { }
+
+            if (requestBody != null) {
+                if (!contentType.isEmpty() && (headers == null || !containsHeader(headers, "Content-Type")))
+                    connection.setRequestProperty("Content-Type", contentType);
+                connection.setDoOutput(true);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(requestBody);
+                    output.flush();
+                }
+            }
+
+            status = connection.getResponseCode();
+            InputStream responseStream = status >= 400
+                    ? connection.getErrorStream() : connection.getInputStream();
+            byte[] responseBytes = responseStream == null ? new byte[0]
+                    : readLimited(responseStream, 20 * 1024 * 1024);
+            String responseText = "base64".equalsIgnoreCase(params.optString("dataType", ""))
+                    ? java.util.Base64.getEncoder().encodeToString(responseBytes)
+                    : new String(responseBytes, StandardCharsets.UTF_8);
+
+            try {
+                List<String> setCookies = connection.getHeaderFields().get("Set-Cookie");
+                if (setCookies != null) {
+                    CookieManager manager = CookieManager.getInstance();
+                    for (String cookie : setCookies) manager.setCookie(requestUrl, cookie);
+                    manager.flush();
+                }
+            } catch (Exception ignored) { }
+
+            if (status >= 400) {
+                storeHttpError(returnIndex, status, "HTTP " + status, responseText);
+                dispatchHttpResult(returnIndex, false);
+                return;
+            }
+
+            if (params.optBoolean("returnHeaders", false)) {
+                JSONObject result = new JSONObject();
+                result.put("body", responseText);
+                result.put("status", status);
+                JSONObject responseHeaders = new JSONObject();
+                for (java.util.Map.Entry<String, List<String>> entry : connection.getHeaderFields().entrySet()) {
+                    if (entry.getKey() == null || entry.getValue() == null) continue;
+                    responseHeaders.put(entry.getKey(), new JSONArray(entry.getValue()));
+                }
+                result.put("headers", responseHeaders);
+                httpResponses.put(String.valueOf(returnIndex), result.toString());
+            } else {
+                httpResponses.put(String.valueOf(returnIndex), responseText);
+            }
+            dispatchHttpResult(returnIndex, true);
+        } catch (Exception error) {
+            storeHttpError(returnIndex, status, "Native HTTP request failed: " + safeMessage(error), "");
+            dispatchHttpResult(returnIndex, false);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static boolean containsHeader(JSONObject headers, String name) {
+        Iterator<String> keys = headers.keys();
+        while (keys.hasNext()) if (name.equalsIgnoreCase(keys.next())) return true;
+        return false;
+    }
+
+    private static byte[] readLimited(InputStream input, int maxBytes) throws Exception {
+        try (InputStream in = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            int total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > maxBytes) throw new java.io.IOException("HTTP response exceeds 20 MB limit");
+                output.write(buffer, 0, count);
+            }
+            return output.toByteArray();
+        }
+    }
+
+    private void storeHttpError(int index, int status, String message, String responseText) {
+        try {
+            JSONObject error = new JSONObject();
+            error.put("status", status);
+            error.put("message", message == null ? "HTTP request failed" : message);
+            error.put("responseText", responseText == null ? "" : responseText);
+            httpResponses.put(String.valueOf(index), error.toString());
+        } catch (JSONException ignored) {
+            httpResponses.put(String.valueOf(index), "{\"status\":" + status + "}");
+        }
+    }
+
+    private void dispatchHttpResult(int index, boolean success) {
+        WebView target = webView;
+        if (target == null) {
+            httpResponses.remove(String.valueOf(index));
+            return;
+        }
+        String callback = success ? "complite" : "error";
+        target.post(() -> {
+            if (webView != target) {
+                httpResponses.remove(String.valueOf(index));
+                return;
+            }
+            String script = "if(window.Lampa&&Lampa.Android&&Lampa.Android.httpCall){"
+                    + "Lampa.Android.httpCall(" + index + ",'" + callback + "');}";
+            try { target.evaluateJavascript(script, null); }
+            catch (Exception ignored) { httpResponses.remove(String.valueOf(index)); }
+        });
     }
 
     /**
