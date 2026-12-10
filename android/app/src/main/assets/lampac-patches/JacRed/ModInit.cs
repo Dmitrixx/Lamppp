@@ -22,6 +22,52 @@ namespace JacRed
         public static readonly SemaphoreSlim TrackerMonitorSlots = new SemaphoreSlim(2, 2);
         public static readonly ConcurrentDictionary<string, TrackerMonitorState> TrackerMonitorStates =
             new ConcurrentDictionary<string, TrackerMonitorState>(StringComparer.OrdinalIgnoreCase);
+        
+        public static async Task<TrackerMonitorState> ProbeTracker(string name, TrackerSettings settings)
+        {
+            if (settings == null || !Uri.TryCreate(settings.host, UriKind.Absolute, out var site) ||
+                (site.Scheme != Uri.UriSchemeHttp && site.Scheme != Uri.UriSchemeHttps))
+            {
+                return new TrackerMonitorState
+                {
+                    reachable = false, checkedAt = DateTime.UtcNow, message = "Некорректный адрес сайта"
+                };
+            }
+
+            try
+            {
+                var proxyManager = new ProxyManager(name, settings);
+                using (var client = new System.Net.Http.HttpClient(Http.Handler(settings.host, proxyManager.Get())))
+                {
+                    client.Timeout = TimeSpan.FromSeconds(5);
+                    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", Http.UserAgent);
+                    using (var response = await client.GetAsync(settings.host,
+                        System.Net.Http.HttpCompletionOption.ResponseHeadersRead))
+                    {
+                        int code = (int)response.StatusCode;
+                        bool reachable = code < 500;
+                        string message = code >= 200 && code < 400
+                            ? "Сайт отвечает • HTTP " + code
+                            : code < 500
+                                ? "Сайт отвечает • HTTP " + code + " (доступ ограничен или нужна авторизация)"
+                                : "Сервер отвечает ошибкой • HTTP " + code;
+                        return new TrackerMonitorState
+                        {
+                            reachable = reachable, checkedAt = DateTime.UtcNow, message = message
+                        };
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                return new TrackerMonitorState
+                {
+                    reachable = false,
+                    checkedAt = DateTime.UtcNow,
+                    message = ex is TaskCanceledException ? "Таймаут • 5 секунд" : "Ошибка запроса • " + ex.GetType().Name
+                };
+            }
+        }
 
         static async Task CheckTracker(string name, TrackerSettings settings)
         {
@@ -29,15 +75,9 @@ namespace JacRed
             await TrackerMonitorSlots.WaitAsync();
             try
             {
-                var proxyManager = new ProxyManager(name, settings);
-                string html = await Http.Get(settings.host, timeoutSeconds: 5, proxy: proxyManager.Get(), weblog: false);
-                bool reachable = html != null;
-                settings.showdown = !reachable;
-                TrackerMonitorStates[name] = new TrackerMonitorState
-                {
-                    reachable = reachable, checkedAt = DateTime.UtcNow,
-                    message = reachable ? "Сайт отвечает" : "Нет ответа за 5 секунд"
-                };
+                var result = await ProbeTracker(name, settings);
+                settings.showdown = !result.reachable;
+                TrackerMonitorStates[name] = result;
             }
             catch (System.Exception ex)
             {
