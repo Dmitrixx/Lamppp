@@ -258,7 +258,7 @@ public class MainActivity extends Activity {
                 connection=(HttpURLConnection)url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(6500);
-                connection.setReadTimeout(7500);
+                connection.setReadTimeout(15000);
                 connection.setRequestProperty("Accept","application/json");
                 int code=connection.getResponseCode();
                 InputStream stream=(code>=200&&code<400)?connection.getInputStream():connection.getErrorStream();
