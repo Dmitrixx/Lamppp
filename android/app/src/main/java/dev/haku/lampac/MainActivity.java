@@ -1678,6 +1678,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    private final Object webViewErrorLogLock = new Object();
+    private static final long MAX_WEBVIEW_ERROR_LOG_BYTES = 512L * 1024L;
+
+    private void appendWebViewHttpError(String rawUrl, String method, int status,
+                                        String reason, boolean mainFrame) {
+        String safeUrl = "<unknown>";
+        try {
+            android.net.Uri uri = android.net.Uri.parse(rawUrl);
+            safeUrl = uri.getScheme() + "://" + uri.getHost()
+                    + (uri.getPort() < 0 ? "" : ":" + uri.getPort())
+                    + (uri.getPath() == null ? "" : uri.getPath());
+        } catch (Exception ignored) { }
+        String cleanReason = reason == null ? "" : reason.toString()
+                .replaceAll("[\\r\\n\\t]+", " ").replaceAll("(?i)(token|password|cookie|authorization|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+", "$1=[REDACTED]");
+        String line = System.currentTimeMillis() + " " + (method == null ? "?" : method)
+                + " " + status + " mainFrame=" + mainFrame + " " + safeUrl
+                + (cleanReason.isEmpty() ? "" : " [" + cleanReason + "]")
+                + System.lineSeparator();
+        synchronized (webViewErrorLogLock) {
+            try {
+                java.io.File log = new java.io.File(getFilesDir(), "webview-http-errors.log");
+                byte[] bytes = line.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                if (log.isFile() && log.length() + bytes.length > MAX_WEBVIEW_ERROR_LOG_BYTES) {
+                    java.io.File backup = new java.io.File(getFilesDir(), "webview-http-errors.log.1");
+                    if (backup.exists()) backup.delete();
+                    if (!log.renameTo(backup)) log.delete();
+                }
+                try (java.io.FileOutputStream output = new java.io.FileOutputStream(log, true)) {
+                    output.write(bytes);
+                    output.flush();
+                }
+            } catch (Exception ignored) { }
+        }
+    }
+
     private void copyLampacLogs(java.io.File destination) throws Exception {
         java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
         java.io.File current = new java.io.File(getFilesDir(), "lampac.log");
@@ -1691,7 +1726,7 @@ public class MainActivity extends Activity {
                 int count;
                 while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
-            for (String name : new String[]{"android-native-http.log.1", "android-native-http.log", "android-module-health.log"}) {
+            for (String name : new String[]{"android-native-http.log.1", "android-native-http.log", "android-module-health.log", "webview-http-errors.log.1", "webview-http-errors.log"}) {
                 java.io.File diagnostic = new java.io.File(getFilesDir(), name);
                 if (diagnostic.isFile()) {
                     output.write((System.lineSeparator() + "===== " + name + " =====" + System.lineSeparator()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -1996,6 +2031,29 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 view.requestFocus(View.FOCUS_DOWN);
+            }
+
+            @Override public void onReceivedHttpError(WebView view,
+                    android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceResponse response) {
+                super.onReceivedHttpError(view, request, response);
+                if (response != null && response.getStatusCode() >= 400 && request != null) {
+                    appendWebViewHttpError(request.getUrl() == null ? "" : request.getUrl().toString(),
+                            request.getMethod(), response.getStatusCode(), response.getReasonPhrase(),
+                            request.isForMainFrame());
+                }
+            }
+
+            @Override public void onReceivedError(WebView view,
+                    android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request != null && error != null) {
+                    appendWebViewHttpError(request.getUrl() == null ? "" : request.getUrl().toString(),
+                            request.getMethod(), error.getErrorCode(), error.getDescription() == null
+                                    ? "network-error" : error.getDescription().toString(),
+                            request.isForMainFrame());
+                }
             }
         });
 
