@@ -376,7 +376,9 @@ public class MainActivity extends Activity {
         merge.setTextColor(Color.WHITE);
         merge.setChecked("jackett".equalsIgnoreCase(config.optString("merge","")));
         fields.addView(merge);
-        fields.addView(text("Для режима «jackett» встроенные трекеры уже являются основным поиском, поэтому объединение не требуется.",12,Color.rgb(164,178,196),false));
+        merge.setOnCheckedChangeListener((view,on)->{if(on&&!useJackett.isChecked())useJackett.setChecked(true);});
+        useJackett.setOnCheckedChangeListener((view,on)->{if(!on&&merge.isChecked())merge.setChecked(false);});
+        fields.addView(text("Для режима «jackett» встроенные трекеры уже являются основным поиском, поэтому объединение не требуется. В режимах webapi/red объединение добавляет результаты встроенных индексаторов к внешнему поиску.",12,Color.rgb(164,178,196),false));
         gap(fields,10);
 
         fields.addView(text("ПОИСК И ТАЙМАУТЫ",12,Color.rgb(111,245,211),true));
@@ -673,10 +675,9 @@ public class MainActivity extends Activity {
                 String pass=password.getText().toString();
                 if(clearProxyPassword.isChecked())proxy.remove("password");
                 else if(!pass.isEmpty())proxy.put("password",pass);
-                if(useAuth.isChecked() && !hasText(username.getText().toString())
-                        && !hasText(proxy.optString("username","")))
+                if(useAuth.isChecked() && !hasText(proxy.optString("username","")))
                     throw new IllegalArgumentException("Для авторизации прокси укажите логин.");
-                if(useAuth.isChecked() && !hasText(pass) && !hasText(proxy.optString("password","")))
+                if(useAuth.isChecked() && !hasText(proxy.optString("password","")))
                     throw new IllegalArgumentException("Для авторизации прокси задайте пароль.");
                 proxy.put("useAuth",useAuth.isChecked());
                 proxy.put("BypassOnLocal",bypass.isChecked());
