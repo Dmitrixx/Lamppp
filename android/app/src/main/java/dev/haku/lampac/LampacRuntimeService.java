@@ -110,6 +110,7 @@ public final class LampacRuntimeService extends Service {
             tryUpdateLampac(host, launcher, true);
             installTorrServerPatch(host, launcher);
             installJacRedMonitorPatch(host, launcher);
+            installLampaWebPatch(host, launcher);
             applyTorrServer4kProfile(host);
             startServer(launcher);
             return;
@@ -172,6 +173,7 @@ public final class LampacRuntimeService extends Service {
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
         installTorrServerPatch(host, launcher);
         installJacRedMonitorPatch(host, launcher);
+        installLampaWebPatch(host, launcher);
         applyTorrServer4kProfile(host);
         publish("Lampac установлен. Запускаем локальный сервер…");
         startServer(launcher);
@@ -188,6 +190,7 @@ public final class LampacRuntimeService extends Service {
         tryUpdateLampac(host, launcher, false);
         installTorrServerPatch(host, launcher);
         installJacRedMonitorPatch(host, launcher);
+        installLampaWebPatch(host, launcher);
         applyTorrServer4kProfile(host);
         startServer(launcher);
     }
@@ -367,6 +370,37 @@ public final class LampacRuntimeService extends Service {
             stagedMod.delete(); stagedApi.delete(); guestMod.delete(); guestApi.delete();
         }
         publish("Мониторинг JacRed настроен: 30 минут, таймаут 5 секунд, максимум 2 проверки одновременно.");
+    }
+
+    private void installLampaWebPatch(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
+        File staged = new File(host.cacheDir, "lampaweb-ApiController.cs");
+        File guestStaged = new File(host.rootfsDir, "tmp/lampaweb-ApiController.cs");
+        try {
+            copyAsset("lampac-patches/LampaWeb/ApiController.cs", staged);
+            File guestTmp = guestStaged.getParentFile();
+            if (guestTmp != null && !guestTmp.isDirectory() && !guestTmp.mkdirs())
+                throw new IOException("Не удалось подготовить Debian /tmp для LampaWeb.");
+            copyFile(staged, guestStaged);
+
+            String command = "set -e; test -s /tmp/lampaweb-ApiController.cs; "
+                    + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
+                    + "server_dir=$(dirname \"$core\"); "
+                    + "if [ -d \"$server_dir/Modules/LampaWeb/Controllers\" ]; then module_dir=\"$server_dir/Modules/LampaWeb/Controllers\"; "
+                    + "elif [ -d \"$server_dir/module/LampaWeb/Controllers\" ]; then module_dir=\"$server_dir/module/LampaWeb/Controllers\"; "
+                    + "else echo 'LampaWeb controller directory not found' >&2; exit 12; fi; "
+                    + "test -s \"$module_dir/ApiController.cs\"; "
+                    + "[ -e \"$module_dir/ApiController.cs.android-upstream\" ] || cp \"$module_dir/ApiController.cs\" \"$module_dir/ApiController.cs.android-upstream\"; "
+                    + "cp /tmp/lampaweb-ApiController.cs \"$module_dir/ApiController.cs\"; "
+                    + "rm -f /tmp/lampaweb-ApiController.cs; "
+                    + "grep -Fq 'embedded Android WebView' \"$module_dir/ApiController.cs\"; "
+                    + "test -s \"$module_dir/ApiController.cs\"";
+            int code = runAsRoot(launcher, command);
+            if (code != 0) throw new IOException("Не удалось применить встроенную Lampa/TorrServer совместимость (код " + code + ").");
+        } finally {
+            staged.delete();
+            guestStaged.delete();
+        }
+        publish("Встроенная Lampa настроена для торрент-воспроизведения в Android WebView.");
     }
 
     private void copyAsset(String assetPath, File target) throws IOException {
