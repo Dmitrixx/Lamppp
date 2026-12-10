@@ -227,6 +227,68 @@ public class MainActivity extends Activity {
         return value != null && !value.trim().isEmpty();
     }
 
+    private String trackerAvailabilityLabel(String tracker) {
+        String state=prefs.getString("tracker_check_state_"+tracker,"");
+        if(state.isEmpty()) return "Доступность: ещё не проверялась";
+        String label;
+        switch(state) {
+            case "available": label="доступен"; break;
+            case "unavailable": label="недоступен"; break;
+            case "disabled": label="трекер отключён"; break;
+            case "inactive": label="JacRed/Jackett отключён"; break;
+            case "busy": label="проверка занята"; break;
+            default: label="ошибка проверки"; break;
+        }
+        long checked=prefs.getLong("tracker_check_time_"+tracker,0L);
+        if(checked>0) label += " • "+new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(checked));
+        return "Доступность: "+label;
+    }
+
+    private void checkTrackerAvailability(String tracker, TextView label, Button checkButton,
+            String accountSummary, Switch enabledSwitch) {
+        if(checkButton==null || !checkButton.isEnabled()) return;
+        checkButton.setEnabled(false);
+        label.setText(accountSummary+"\nДоступность: проверяем…");
+        new Thread(() -> {
+            HttpURLConnection connection=null;
+            String state="error";
+            try {
+                String query=java.net.URLEncoder.encode(tracker,"UTF-8");
+                URL url=new URL(LOCAL_SERVER+"/api/v1.0/tracker-monitor?tracker="+query);
+                connection=(HttpURLConnection)url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(6500);
+                connection.setReadTimeout(7500);
+                connection.setRequestProperty("Accept","application/json");
+                int code=connection.getResponseCode();
+                InputStream stream=(code>=200&&code<400)?connection.getInputStream():connection.getErrorStream();
+                String body="";
+                if(stream!=null) {
+                    try(InputStream in=stream;java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()) {
+                        byte[] buffer=new byte[2048];
+                        int count;
+                        while((count=in.read(buffer))>=0) if(count>0) out.write(buffer,0,count);
+                        body=new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                }
+                if(code==429) state="busy";
+                else if(code>=200&&code<300&&!body.isEmpty()) state=new org.json.JSONObject(body).optString("status","error");
+                else state="error";
+            } catch(Exception error) {
+                state="error";
+            } finally {
+                if(connection!=null) connection.disconnect();
+            }
+            final String savedState=state;
+            prefs.edit().putString("tracker_check_state_"+tracker,savedState)
+                    .putLong("tracker_check_time_"+tracker,System.currentTimeMillis()).apply();
+            runOnUiThread(()->{
+                label.setText(accountSummary+"\n"+trackerAvailabilityLabel(tracker));
+                checkButton.setEnabled(enabledSwitch.isChecked());
+            });
+        }).start();
+    }
+
     private String trackerAccountSummary(String name, org.json.JSONObject cfg) {
         if (!trackerSupportsLogin(name)) return "Авторизация адаптером не предусмотрена";
         org.json.JSONObject login = cfg.optJSONObject("login");
@@ -260,6 +322,7 @@ public class MainActivity extends Activity {
                     +" • объединение: "+(merge?"включено":"выключено"),
                     14,Color.rgb(111,245,211),true));
             addButton("Общие настройки JacRed и режим поиска",true,()->editJacRedGlobalSettings());
+            content.addView(text("Лёгкий мониторинг: только включённые трекеры • раз в 30 минут • таймаут 5 секунд • максимум 2 запроса одновременно • без повторов. Результаты кэшируются на 10 минут. Ручная проверка использует настройки прокси JacRed.",12,Color.rgb(164,178,196),false));
 
             int enabled = 0, auth = 0;
             for(String name:JACRED_TRACKERS) {
@@ -289,10 +352,12 @@ public class MainActivity extends Activity {
                 info.setOrientation(LinearLayout.VERTICAL);
                 TextView title=text(trackerLabel(name),15,Color.WHITE,true);
                 info.addView(title);
-                TextView subtitle=text(trackerAccountSummary(name,cfg),11,Color.rgb(164,178,196),false);
+                String accountSummary=trackerAccountSummary(name,cfg);
+                TextView subtitle=text(accountSummary+"\n"+trackerAvailabilityLabel(name),11,Color.rgb(164,178,196),false);
                 info.addView(subtitle);
-                row.addView(info,new LinearLayout.LayoutParams(0,dp(58),1));
+                row.addView(info,new LinearLayout.LayoutParams(0,dp(72),1));
 
+                final Button[] checkButtonRef = new Button[1];
                 Switch toggle=new Switch(this);
                 toggle.setChecked(cfg.optBoolean("enable",trackerDefaultEnabled(name)));
                 toggle.setText(toggle.isChecked()?"Вкл.":"Выкл.");
@@ -305,6 +370,7 @@ public class MainActivity extends Activity {
                         store.saveJacRedTrackerConfig(tracker,updated);
                         prefs.edit().putBoolean("config_restart_pending",true).apply();
                         toggle.setText(on?"Вкл.":"Выкл.");
+                        if(checkButtonRef[0]!=null)checkButtonRef[0].setEnabled(on);
                         if(status!=null) status.setText("JacRed изменён • нужен перезапуск Lampac");
                     } catch(Exception error) {
                         toggle.setOnCheckedChangeListener(null);
@@ -313,6 +379,11 @@ public class MainActivity extends Activity {
                     }
                 });
                 row.addView(toggle);
+                checkButtonRef[0]=button("Проверить",false,()->checkTrackerAvailability(tracker,subtitle,checkButtonRef[0],accountSummary,toggle));
+                checkButtonRef[0].setTextSize(11);
+                checkButtonRef[0].setMinHeight(dp(42));
+                checkButtonRef[0].setEnabled(toggle.isChecked());
+                row.addView(checkButtonRef[0]);
                 Button edit=button("Настроить",false,()->editTrackerAccount(tracker));
                 edit.setTextSize(12);
                 edit.setMinHeight(dp(42));
