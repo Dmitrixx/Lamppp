@@ -73,9 +73,9 @@ The separate `player` branch now adds three diagnostic safeguards:
 
 1. `LampacConfigStore` reads the effective configuration using the same merge order as Lampac: `base.conf` first, then `init.conf`; nested objects merge and arrays from `init.conf` replace base arrays. JSONC comments in `base.conf` are stripped without altering quoted URL strings. This prevents the Android module editor from treating inherited `LoadModules: [".*"]` as missing and writing an accidentally restrictive module list.
 2. Lampac startup edits the exact `init.conf` next to the discovered `Core.dll`, not an arbitrary file returned by a recursive search. The GStreamer exclusion is written as JSON and atomically replaced.
-3. The Android bridge writes `android-native-http.log` for local requests and failed HTTP requests. It records method, status, elapsed time, host/path (not query strings), and exception class only; it does not record request headers, cookies, authorization values, or query tokens.
+3. The Android bridge writes `android-native-http.log` for local requests and failed HTTP requests. The WebView client separately captures HTTP errors for page resources and AJAX requests in `webview-http-errors.log`. Both logs record method, status, elapsed time where available, host/path (not query strings), and a safe reason; they do not record request headers, cookies, authorization values, or query tokens.
 
-The Diagnostics screen has **Проверить модули и маршруты 404**. It requests `/version?type=build`, lists actually loaded module assemblies, checks `/`, `/lampainit.js`, `/online.js`, and `/lite/withsearch`, and compares provider manifests against the effective module config. The existing exported `lampac-log.txt` now also includes the native HTTP and module health logs.
+The Diagnostics screen has **Проверить модули и маршруты 404**. It requests `/version?type=build`, lists actually loaded module assemblies, checks `/`, `/lampainit.js`, `/online.js`, and `/lite/withsearch`, and compares provider manifests against the effective module config. The existing exported `lampac-log.txt` now also includes native HTTP, WebView HTTP-error, and module health logs.
 
 Interpretation:
 - Missing `Online` / HTTP 404 at `/online.js` or `/lite/withsearch`: root Online module was not registered.
