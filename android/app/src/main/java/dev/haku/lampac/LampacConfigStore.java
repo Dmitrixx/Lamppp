@@ -86,10 +86,10 @@ final class LampacConfigStore {
 
         for (int i = 0; i < source.length(); i++) {
             char ch = source.charAt(i);
-            char next = i + 1 < source.length() ? source.charAt(i + 1) : '\\0';
+            char next = i + 1 < source.length() ? source.charAt(i + 1) : (char) 0;
 
             if (lineComment) {
-                if (ch == '\\n' || ch == '\\r') {
+                if (ch == 10 || ch == 13) {
                     lineComment = false;
                     out.append(ch);
                 }
@@ -99,7 +99,7 @@ final class LampacConfigStore {
                 if (ch == '*' && next == '/') {
                     blockComment = false;
                     i++;
-                } else if (ch == '\\n' || ch == '\\r') {
+                } else if (ch == 10 || ch == 13) {
                     out.append(ch);
                 }
                 continue;
@@ -107,7 +107,7 @@ final class LampacConfigStore {
             if (inString) {
                 out.append(ch);
                 if (escaped) escaped = false;
-                else if (ch == '\\\\') escaped = true;
+                else if (ch == 92) escaped = true;
                 else if (ch == '"') inString = false;
                 continue;
             }
