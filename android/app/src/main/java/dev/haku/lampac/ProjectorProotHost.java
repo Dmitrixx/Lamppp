@@ -80,8 +80,11 @@ final class ProjectorProotHost implements ProotHost {
                         + ". Проверьте, что установлен APK с библиотеками ARMv7.");
             }
         }
+        // The PRoot engine binds this app-private directory into the guest.
+        // Create it before launch so the loader does not warn about a missing bind source.
+        File appFilesCacheDir = new File(context.getFilesDir(), "cache");
         File[] dirs = {
-            prefixDir, homeDir, cacheDir, new File(prefixDir, "bin"),
+            prefixDir, homeDir, cacheDir, appFilesCacheDir, new File(prefixDir, "bin"),
             new File(prefixDir, "tmp"), new File(prefixDir, "etc/pr"),
             new File(prefixDir, "var/lib/pr/installed-rootfs"), new File(prefixDir, "var/lib/pr/dlcache")
         };
