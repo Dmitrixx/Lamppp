@@ -44,11 +44,11 @@ Therefore **HTTP 503 with body `data` is a generic wrapper failure**, not the un
 
 The `AladinGuard` challenge flow (`/sarn` then `/vorf`) and WebSocket `edge_hash` handling are used for protected downstream stream/CDN requests. They are not evidence that the initial resolver request succeeded.
 
-### 4. The newer 1.93.2 release was checked too
+### 3. The newer 1.93.2 release was checked too
 
 Lampac 1.93.2 was published on 2026-12-08. Its release notes mention a Gencit playlist-lookup fix, not an Aladin change. The same seven main Aladin source files were also compared between 1.93.1 and 1.93.2: all seven are byte-for-byte identical. Updating to 1.93.2 therefore does not address the resolver failure described in #373.
 
-### 3. 1.93.1 does not contain a fix for the reported 1.91.1 resolver failure
+### 4. 1.93.1 does not contain a fix for the reported 1.91.1 resolver failure
 
 The seven main Aladin source files (`Controller.cs`, `ModInit.cs`, `ModuleConf.cs`, `Model.cs`, `AladinBorth.cs`, `AladinGuard.cs`, and `AladinWsSession.cs`) were compared between 1.91.1 and 1.93.1: all seven are byte-for-byte identical. The resolver, Borth, challenge, and WebSocket code therefore did not change between those tags.
 
