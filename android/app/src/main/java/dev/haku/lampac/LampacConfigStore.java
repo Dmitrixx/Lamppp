@@ -283,6 +283,52 @@ final class LampacConfigStore {
         write(root);
     }
 
+    /**
+     * Ensure that an incompatible optional module is excluded from Lampac startup.
+     * Use the same effective config semantics as Lampac itself, then persist through
+     * the Android-side atomic config writer. This deliberately requires no shell
+     * utilities (python3, jq, sed, grep) inside the PRoot guest.
+     */
+    void ensureModuleSkipped(String moduleName) throws IOException, JSONException {
+        if (moduleName == null || !moduleName.matches("[A-Za-z0-9_.-]{1,80}"))
+            throw new IllegalArgumentException("Недопустимое имя модуля.");
+
+        JSONObject root = read();
+        JSONObject effective = readEffective();
+        JSONObject effectiveBase = effective.optJSONObject("BaseModule");
+        JSONArray effectiveSkip = effectiveBase == null ? null : effectiveBase.optJSONArray("SkipModules");
+
+        if (containsIgnoreCase(effectiveSkip, moduleName))
+            return;
+
+        JSONObject initBase = root.optJSONObject("BaseModule");
+        if (initBase == null) initBase = new JSONObject();
+
+        // Arrays replace rather than merge in Lampac. Copy the inherited skip list
+        // before appending, otherwise adding one item would re-enable base exclusions.
+        JSONArray updated = effectiveSkip == null
+                ? new JSONArray()
+                : new JSONArray(effectiveSkip.toString());
+        updated.put(moduleName);
+        initBase.put("SkipModules", updated);
+        root.put("BaseModule", initBase);
+        write(root);
+
+        JSONObject verified = readEffective();
+        JSONObject verifiedBase = verified.optJSONObject("BaseModule");
+        if (!containsIgnoreCase(verifiedBase == null ? null : verifiedBase.optJSONArray("SkipModules"), moduleName))
+            throw new IOException("Настройка SkipModules не сохранилась: " + moduleName);
+    }
+
+    private static boolean containsIgnoreCase(JSONArray values, String expected) {
+        if (values == null) return false;
+        for (int i = 0; i < values.length(); i++) {
+            if (expected.equalsIgnoreCase(values.optString(i, "")))
+                return true;
+        }
+        return false;
+    }
+
     void setCategoryEnabled(String category, boolean enabled) throws IOException, JSONException {
         if (category == null || !category.matches("[A-Za-z0-9_.-]{1,80}"))
             throw new IllegalArgumentException("Недопустимое имя категории.");
