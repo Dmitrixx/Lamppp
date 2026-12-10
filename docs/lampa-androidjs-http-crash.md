@@ -106,7 +106,7 @@ The earlier device health report tested only the shell routes and /lite/withsear
 
 The new diagnostics check the first three directly. They then fetch GET /lite/events without a title or IDs, which enumerates the configured source list without running a film search. For each returned local 127.0.0.1:9118/lite/... path, the app sends OPTIONS only. In ASP.NET Core a GET-only action should match the route and return 405; a missing route returns 404. Non-local override hosts are skipped and never contacted.
 
-The report now includes ProviderRoutes: sources=N; localRoutes=N; mapped=N; missing404=N plus up to 20 missing routes. This distinguishes a module assembly loaded but controller route absent, a controller route present but provider search failing, and an externally overridden source that needs separate host/path diagnosis.
+The report now includes ProviderRoutes: sources=N; localRoutes=N; mapped=N; missing404=N plus up to 20 missing routes and up to 10 advertised external hostnames. This also reveals when listen.host or overridehost causes Lampa to receive links on a different host than 127.0.0.1. It distinguishes a module assembly loaded but controller route absent, a controller route present but provider search failing, and an externally overridden source that needs separate host/path diagnosis.
 
 The PRoot host now creates files/cache before launching the engine, to remove the repeated non-fatal missing bind-source warning.
 
