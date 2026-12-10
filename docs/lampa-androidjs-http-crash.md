@@ -84,3 +84,12 @@ Interpretation:
 - The provider is absent from `assemblies.modules`: inspect its manifest, category/name in `LoadModules`/ `SkipModules`, and Lampac startup compilation log.
 
 The device's actual `init.conf` and failing request log have not yet been collected, so the configuration-editor defect is a confirmed code issue but not yet proven to be the sole cause of the projector's observed 404s.
+
+
+## Follow-up: PRoot startup failure code 127 (2026-12-10)
+
+The projector screen showed: `Не удалось отключить несовместимый модуль GStreamer (код 127)`. Exit code 127 is the shell's command-not-found status. The corresponding startup command invoked `python3 -c` inside the Debian PRoot guest to parse and rewrite `init.conf`; that guest does not guarantee Python is installed. This caused the service to retry before Lampac itself could start.
+
+The startup step no longer invokes `python3`, `jq`, `sed`, or `grep`. It now calls `LampacConfigStore.ensureModuleSkipped("GStreamer")` in the Android process. The helper reads the effective `base.conf` + `init.conf` configuration, preserves the inherited `SkipModules` array (arrays replace rather than merge), appends only the GStreamer exclusion, writes through the existing backup/atomic-replacement path, and verifies the saved setting before starting `Core.dll`.
+
+The APK version is bumped to `1.1.14` (`versionCode 16`). CI explicitly checks that this startup path uses the Java config store and contains no `python3 -c` dependency. A fresh installation/start on the projector is still required to confirm the service starts successfully on the actual rootfs.
