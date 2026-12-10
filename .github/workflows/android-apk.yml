@@ -71,6 +71,11 @@ jobs:
           grep -Fq 'asusfilelist' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'startfrom' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'onActivityResult' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'BRIDGE_VERSION = "1.1.12-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'public void httpReq(String requestJson, int returnIndex)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'public String getResp(String index)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'Lampa.Android.httpCall(' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'public void openYoutube(String videoId)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
 
   build:
     runs-on: ubuntu-24.04
