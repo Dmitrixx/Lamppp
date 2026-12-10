@@ -46,11 +46,11 @@ The `AladinGuard` challenge flow (`/sarn` then `/vorf`) and WebSocket `edge_hash
 
 ### 4. The newer 1.93.2 release was checked too
 
-Lampac 1.93.2 was published on 2026-12-08. Its release notes mention a Gencit playlist-lookup fix, not an Aladin change. The Aladin `Controller.cs` and `ModInit.cs` files in tags 1.93.1 and 1.93.2 are byte-for-byte identical. Updating to 1.93.2 therefore does not address the resolver failure described in #373.
+Lampac 1.93.2 was published on 2026-12-08. Its release notes mention a Gencit playlist-lookup fix, not an Aladin change. The same seven main Aladin source files were also compared between 1.93.1 and 1.93.2: all seven are byte-for-byte identical. Updating to 1.93.2 therefore does not address the resolver failure described in #373.
 
 ### 3. 1.93.1 does not contain a fix for the reported 1.91.1 resolver failure
 
-The pinned `Controller.cs` from 1.93.1 was compared with the 1.91.1 source: the files are byte-for-byte identical. The resolver path that can return `Fail("data")` is therefore unchanged between those two tags.
+The seven main Aladin source files (`Controller.cs`, `ModInit.cs`, `ModuleConf.cs`, `Model.cs`, `AladinBorth.cs`, `AladinGuard.cs`, and `AladinWsSession.cs`) were compared between 1.91.1 and 1.93.1: all seven are byte-for-byte identical. The resolver, Borth, challenge, and WebSocket code therefore did not change between those tags.
 
 This does not prove that the provider will return 404 on every title or every host today. It does mean the version bump alone cannot be treated as a confirmed fix for issue #373.
 
