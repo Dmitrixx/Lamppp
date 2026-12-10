@@ -202,7 +202,7 @@ final class LampacConfigStore {
             } else next.put(item);
         }
         if (!enabled && !found) next.put(name);
-        if (enabled && isCategorySkipped(root, target.category))
+        if (enabled && isCategorySkipped(effective, target.category))
             throw new IOException("Категория " + target.category + " отключена целиком. Сначала включите категорию.");
         base.put("SkipModules", next);
 
