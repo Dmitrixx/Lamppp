@@ -31,6 +31,13 @@ jobs:
           ref: '1.93.1'
           path: lampac
           fetch-depth: 1
+      - name: Checkout pinned Lampa web client
+        uses: actions/checkout@v4
+        with:
+          repository: yumata/lampa
+          ref: '6e34cbbbc8c07118c2610ee29a9218ed0801e01f'
+          path: lampa-client
+          fetch-depth: 1
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -45,6 +52,15 @@ jobs:
       - name: Compile patched JacRed against Lampac 1.93.1
         working-directory: lampac
         run: dotnet build Modules/JacRed/JacRed.csproj --configuration Release --nologo
+      - name: Patch LampaWeb and validate the Android torrent guard
+        run: |
+          set -euo pipefail
+          cp Lamppp/android/app/src/main/assets/lampac-patches/LampaWeb/ApiController.cs lampac/Modules/LampaWeb/Controllers/ApiController.cs
+          grep -Fq "if (navigator.userAgent.toLowerCase().indexOf('android') >= 0 && !Platform.is('android') && !Torserver.gstWork()) return Platform.install('apk');" lampa-client/app.min.js
+          grep -Fq 'embedded Android WebView' lampac/Modules/LampaWeb/Controllers/ApiController.cs
+      - name: Compile patched LampaWeb controller against Lampac 1.93.1
+        working-directory: lampac
+        run: dotnet build Modules/LampaWeb/LampaWeb.csproj --configuration Release --nologo
 
   build:
     runs-on: ubuntu-24.04
