@@ -70,14 +70,7 @@ namespace JacRed.Controllers
                     return response("unavailable", false, invalid.message, invalid.checkedAt);
                 }
 
-                var proxyManager = new ProxyManager(name, settings);
-                string html = await Http.Get(settings.host.TrimEnd('/'), timeoutSeconds: 5, proxy: proxyManager.Get(), weblog: false);
-                var result = new TrackerMonitorState
-                {
-                    reachable = html != null,
-                    checkedAt = DateTime.UtcNow,
-                    message = html != null ? "Сайт отвечает. Авторизация аккаунта отдельно не проверялась." : "Нет ответа за 5 секунд"
-                };
+                var result = await ModInit.ProbeTracker(name, settings);
                 settings.showdown = settings.monitor_showdown && !result.reachable;
                 ModInit.TrackerMonitorStates[name] = result;
                 return response(result.reachable ? "available" : "unavailable", result.reachable, result.message, result.checkedAt);
