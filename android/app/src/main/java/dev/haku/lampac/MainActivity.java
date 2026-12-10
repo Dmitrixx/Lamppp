@@ -1694,7 +1694,7 @@ public class MainActivity extends Activity {
             for (String name : new String[]{"android-native-http.log.1", "android-native-http.log", "android-module-health.log"}) {
                 java.io.File diagnostic = new java.io.File(getFilesDir(), name);
                 if (diagnostic.isFile()) {
-                    output.write(("\\n===== " + name + " =====\\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    output.write((System.lineSeparator() + "===== " + name + " =====" + System.lineSeparator()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     try (InputStream input = new java.io.FileInputStream(diagnostic)) {
                         int count;
                         while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
