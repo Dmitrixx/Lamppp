@@ -109,6 +109,7 @@ public final class LampacRuntimeService extends Service {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
             tryUpdateLampac(host, launcher, true);
             installTorrServerPatch(host, launcher);
+            installJacRedMonitorPatch(host, launcher);
             applyTorrServer4kProfile(host);
             startServer(launcher);
             return;
@@ -170,6 +171,7 @@ public final class LampacRuntimeService extends Service {
         finally { lampac.delete(); guestLampac.delete(); }
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
         installTorrServerPatch(host, launcher);
+        installJacRedMonitorPatch(host, launcher);
         applyTorrServer4kProfile(host);
         publish("Lampac установлен. Запускаем локальный сервер…");
         startServer(launcher);
@@ -185,6 +187,7 @@ public final class LampacRuntimeService extends Service {
         ProotLauncher launcher = new ProotLauncher(host);
         tryUpdateLampac(host, launcher, false);
         installTorrServerPatch(host, launcher);
+        installJacRedMonitorPatch(host, launcher);
         applyTorrServer4kProfile(host);
         startServer(launcher);
     }
@@ -330,6 +333,52 @@ public final class LampacRuntimeService extends Service {
         publish("Подготовлен выбор совместимой сборки TorrServer по архитектуре .NET-процесса.");
     }
 
+
+    private void installJacRedMonitorPatch(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
+        File stagedMod = new File(host.cacheDir, "jacred-ModInit.cs");
+        File stagedApi = new File(host.cacheDir, "jacred-ApiController.cs");
+        File guestMod = new File(host.rootfsDir, "tmp/jacred-ModInit.cs");
+        File guestApi = new File(host.rootfsDir, "tmp/jacred-ApiController.cs");
+        try {
+            copyAsset("lampac-patches/JacRed/ModInit.cs", stagedMod);
+            copyAsset("lampac-patches/JacRed/ApiController.cs", stagedApi);
+            File guestTmp = guestMod.getParentFile();
+            if (guestTmp != null && !guestTmp.isDirectory() && !guestTmp.mkdirs())
+                throw new IOException("Не удалось подготовить Debian /tmp для JacRed.");
+            copyFile(stagedMod, guestMod);
+            copyFile(stagedApi, guestApi);
+
+            String command = "set -e; test -s /tmp/jacred-ModInit.cs; test -s /tmp/jacred-ApiController.cs; "
+                    + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
+                    + "server_dir=$(dirname \"$core\"); "
+                    + "if [ -d \"$server_dir/Modules/JacRed\" ]; then module_dir=\"$server_dir/Modules/JacRed\"; "
+                    + "elif [ -d \"$server_dir/module/JacRed\" ]; then module_dir=\"$server_dir/module/JacRed\"; "
+                    + "else echo 'JacRed module directory not found' >&2; exit 12; fi; "
+                    + "test -s \"$module_dir/ModInit.cs\"; test -s \"$module_dir/ApiController.cs\"; "
+                    + "[ -e \"$module_dir/ModInit.cs.android-upstream\" ] || cp \"$module_dir/ModInit.cs\" \"$module_dir/ModInit.cs.android-upstream\"; "
+                    + "[ -e \"$module_dir/ApiController.cs.android-upstream\" ] || cp \"$module_dir/ApiController.cs\" \"$module_dir/ApiController.cs.android-upstream\"; "
+                    + "cp /tmp/jacred-ModInit.cs \"$module_dir/ModInit.cs\"; "
+                    + "cp /tmp/jacred-ApiController.cs \"$module_dir/ApiController.cs\"; "
+                    + "rm -f /tmp/jacred-ModInit.cs /tmp/jacred-ApiController.cs; "
+                    + "test -s \"$module_dir/ModInit.cs\"; test -s \"$module_dir/ApiController.cs\"";
+            int code = runAsRoot(launcher, command);
+            if (code != 0) throw new IOException("Не удалось применить оптимизированный мониторинг JacRed (код " + code + ").");
+        } finally {
+            stagedMod.delete(); stagedApi.delete(); guestMod.delete(); guestApi.delete();
+        }
+        publish("Мониторинг JacRed настроен: 30 минут, таймаут 5 секунд, максимум 2 проверки одновременно.");
+    }
+
+    private void copyAsset(String assetPath, File target) throws IOException {
+        try (InputStream input = getAssets().open(assetPath);
+             FileOutputStream output = new FileOutputStream(target, false)) {
+            byte[] buffer = new byte[16 * 1024];
+            int count;
+            while ((count = input.read(buffer)) >= 0) if (count > 0) output.write(buffer, 0, count);
+            output.flush();
+            output.getFD().sync();
+        }
+    }
 
     /**
      * One-time balanced 4K profile for the projector's 32-bit Android runtime.
