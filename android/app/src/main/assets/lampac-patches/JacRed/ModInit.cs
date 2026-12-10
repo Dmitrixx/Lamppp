@@ -138,7 +138,6 @@ namespace JacRed
                                 if (!item.settings.enable || !item.settings.monitor_showdown)
                                 {
                                     item.settings.showdown = false;
-                                    TrackerMonitorStates.TryRemove(item.name, out TrackerMonitorState removedState);
                                     continue;
                                 }
                                 checks.Add(CheckTracker(item.name, item.settings));
