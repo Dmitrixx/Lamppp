@@ -1723,7 +1723,7 @@ public class MainActivity extends Activity {
     }
     /**
      * Opens the Lampa web client served by LampacWeb inside this application.
-     * No separate top.rootu.lampa package or APK installation is required.
+     * No separately installed Android Lampa application is required.
      */
     private void openLampaEmbedded() {
         if (web != null) {
