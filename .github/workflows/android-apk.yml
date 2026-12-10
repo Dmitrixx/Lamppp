@@ -87,6 +87,9 @@ jobs:
           if grep -Fq 'python3 -c' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java; then echo 'GStreamer setup must not depend on guest python3'; exit 1; fi
           grep -Fq 'onReceivedHttpError' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'webview-http-errors.log' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'probeAllOnlineRoutes()' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'probeLocalMethodStatus(route.getKey(), "OPTIONS")' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'new File(context.getFilesDir(), "cache")' Lamppp/android/app/src/main/java/dev/haku/lampac/ProjectorProotHost.java
           grep -Fq 'LoadedModules' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
 
   build:
