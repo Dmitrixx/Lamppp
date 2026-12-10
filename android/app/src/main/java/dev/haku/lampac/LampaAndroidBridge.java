@@ -128,12 +128,49 @@ public final class LampaAndroidBridge {
         // Playback target is resolved from installed Vimu packages on every request.
     }
 
+    private final Object nativeHttpLogLock = new Object();
+    private static final long MAX_NATIVE_HTTP_LOG_BYTES = 512L * 1024L;
+
+    private void appendNativeHttpLog(String method, String address, int status,
+                                     long elapsedMs, String detail) {
+        MainActivity activity = activityRef.get();
+        if (activity == null) return;
+        java.io.File log = new java.io.File(activity.getFilesDir(), "android-native-http.log");
+        String line = System.currentTimeMillis() + " "
+                + (method == null || method.isEmpty() ? "?" : method)
+                + " HTTP " + status + " " + elapsedMs + "ms "
+                + (address == null || address.isEmpty() ? "<invalid-url>" : address)
+                + (detail == null || detail.isEmpty() ? "" : " [" + detail + "]")
+                + System.lineSeparator();
+        synchronized (nativeHttpLogLock) {
+            try {
+                byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
+                if (log.isFile() && log.length() + bytes.length > MAX_NATIVE_HTTP_LOG_BYTES) {
+                    java.io.File backup = new java.io.File(activity.getFilesDir(), "android-native-http.log.1");
+                    if (backup.exists()) backup.delete();
+                    if (!log.renameTo(backup)) log.delete();
+                }
+                try (java.io.FileOutputStream output = new java.io.FileOutputStream(log, true)) {
+                    output.write(bytes);
+                    output.flush();
+                }
+            } catch (Exception ignored) { }
+        }
+    }
+
     private void performHttpRequest(JSONObject params, int returnIndex) {
         HttpURLConnection connection = null;
         int status = 0;
+        long startedAt = System.currentTimeMillis();
+        URL url = null;
+        String method = "";
+        String address = "";
+        String failure = "";
         try {
             String requestUrl = params.optString("url", "");
-            URL url = new URL(requestUrl);
+            url = new URL(requestUrl);
+            String port = url.getPort() < 0 ? "" : ":" + url.getPort();
+            address = url.getProtocol() + "://" + url.getHost() + port + url.getPath();
             connection = (HttpURLConnection) url.openConnection();
             connection.setInstanceFollowRedirects(true);
 
@@ -142,7 +179,7 @@ public final class LampaAndroidBridge {
             connection.setConnectTimeout(timeout);
             connection.setReadTimeout(timeout);
 
-            String method = params.optString("method", params.optString("type", ""))
+            method = params.optString("method", params.optString("type", ""))
                     .trim().toUpperCase(Locale.ROOT);
             Object postData = params.opt("post_data");
             String bodyEncoding = params.optString("bodyEncoding", "");
@@ -260,10 +297,17 @@ public final class LampaAndroidBridge {
             }
             dispatchHttpResult(returnIndex, true);
         } catch (Exception error) {
+            failure = error.getClass().getSimpleName();
             storeHttpError(returnIndex, status, "Native HTTP request failed: " + safeMessage(error), "");
             dispatchHttpResult(returnIndex, false);
         } finally {
             if (connection != null) connection.disconnect();
+            boolean localRequest = url != null && ("127.0.0.1".equals(url.getHost())
+                    || "localhost".equalsIgnoreCase(url.getHost()));
+            if (status >= 400 || status == 0 || localRequest) {
+                appendNativeHttpLog(method, address, status,
+                        Math.max(0L, System.currentTimeMillis() - startedAt), failure);
+            }
         }
     }
 
