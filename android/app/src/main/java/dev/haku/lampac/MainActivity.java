@@ -241,6 +241,8 @@ public class MainActivity extends Activity {
         }
         long checked=prefs.getLong("tracker_check_time_"+tracker,0L);
         if(checked>0) label += " • "+new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(checked));
+        String detail=prefs.getString("tracker_check_message_"+tracker,"");
+        if(!detail.isEmpty()) label += " • "+detail;
         return "Доступность: "+label;
     }
 
@@ -252,6 +254,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             HttpURLConnection connection=null;
             String state="error";
+            String detail="Проверка не выполнена";
             try {
                 String query=java.net.URLEncoder.encode(tracker,"UTF-8");
                 URL url=new URL(LOCAL_SERVER+"/api/v1.0/tracker-monitor?tracker="+query);
@@ -271,16 +274,27 @@ public class MainActivity extends Activity {
                         body=new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
                     }
                 }
-                if(code==429) state="busy";
-                else if(code>=200&&code<300&&!body.isEmpty()) state=new org.json.JSONObject(body).optString("status","error");
-                else state="error";
+                if(code==429) {
+                    state="busy";
+                    detail="сервер занят";
+                } else if(code>=200&&code<300&&!body.isEmpty()) {
+                    org.json.JSONObject response=new org.json.JSONObject(body);
+                    state=response.optString("status","error");
+                    detail=response.optString("message","");
+                } else {
+                    state="error";
+                    detail="HTTP "+code;
+                }
             } catch(Exception error) {
                 state="error";
+                detail="ошибка соединения";
             } finally {
                 if(connection!=null) connection.disconnect();
             }
             final String savedState=state;
+            final String savedDetail=detail;
             prefs.edit().putString("tracker_check_state_"+tracker,savedState)
+                    .putString("tracker_check_message_"+tracker,savedDetail)
                     .putLong("tracker_check_time_"+tracker,System.currentTimeMillis()).apply();
             runOnUiThread(()->{
                 label.setText(accountSummary+"\n"+trackerAvailabilityLabel(tracker));
