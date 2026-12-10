@@ -295,6 +295,20 @@ final class LampacConfigStore {
         write(root);
     }
 
+    void saveJacRedConfigAndLampaPlugin(JSONObject config, boolean pluginEnabled) throws IOException, JSONException {
+        if (config == null) throw new IllegalArgumentException("Пустая конфигурация JacRed.");
+        JSONObject root = read();
+        root.put("JacRed", new JSONObject(config.toString()));
+        JSONObject lampa = root.optJSONObject("LampaWeb");
+        if (lampa == null) lampa = new JSONObject();
+        JSONObject plugins = lampa.optJSONObject("initPlugins");
+        if (plugins == null) plugins = new JSONObject();
+        plugins.put("jacred", pluginEnabled);
+        lampa.put("initPlugins", plugins);
+        root.put("LampaWeb", lampa);
+        write(root);
+    }
+
     void saveJacRedTrackerConfig(String trackerName, JSONObject tracker) throws IOException, JSONException {
         validateTrackerName(trackerName);
         if (tracker == null) throw new IllegalArgumentException("Пустые настройки трекера.");
