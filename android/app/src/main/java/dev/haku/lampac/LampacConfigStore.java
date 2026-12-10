@@ -275,6 +275,50 @@ final class LampacConfigStore {
         write(root);
     }
 
+    JSONObject getJacRedConfig() throws IOException, JSONException {
+        JSONObject value = read().optJSONObject("JacRed");
+        return value == null ? new JSONObject() : new JSONObject(value.toString());
+    }
+
+    JSONObject getJacRedTrackerConfig(String trackerName) throws IOException, JSONException {
+        validateTrackerName(trackerName);
+        JSONObject jacred = getJacRedConfig();
+        JSONObject jackett = jacred.optJSONObject("Jackett");
+        JSONObject tracker = jackett == null ? null : jackett.optJSONObject(trackerName);
+        return tracker == null ? new JSONObject() : new JSONObject(tracker.toString());
+    }
+
+    void saveJacRedConfig(JSONObject config) throws IOException, JSONException {
+        if (config == null) throw new IllegalArgumentException("Пустая конфигурация JacRed.");
+        JSONObject root = read();
+        root.put("JacRed", new JSONObject(config.toString()));
+        write(root);
+    }
+
+    void saveJacRedTrackerConfig(String trackerName, JSONObject tracker) throws IOException, JSONException {
+        validateTrackerName(trackerName);
+        if (tracker == null) throw new IllegalArgumentException("Пустые настройки трекера.");
+        JSONObject root = read();
+        JSONObject jacred = root.optJSONObject("JacRed");
+        if (jacred == null) jacred = new JSONObject();
+        JSONObject jackett = jacred.optJSONObject("Jackett");
+        if (jackett == null) jackett = new JSONObject();
+        jackett.put(trackerName, new JSONObject(tracker.toString()));
+        jacred.put("Jackett", jackett);
+        root.put("JacRed", jacred);
+        write(root);
+    }
+
+    private static void validateTrackerName(String name) {
+        String[] supported = {
+                "Rutor","Megapeer","TorrentBy","Kinozal","NNMClub","Bitru","Toloka",
+                "Rutracker","BigFanGroup","Selezen","Lostfilm","Anilibria","Animelayer","Anifilm"
+        };
+        if (name == null) throw new IllegalArgumentException("Не задан трекер.");
+        for (String value : supported) if (value.equals(name)) return;
+        throw new IllegalArgumentException("Неизвестный торрент-трекер: " + name);
+    }
+
     private static File findModuleDirectory(File dir, String name, int depth) {
         if (dir == null || depth > 7) return null;
         File[] files = dir.listFiles();
