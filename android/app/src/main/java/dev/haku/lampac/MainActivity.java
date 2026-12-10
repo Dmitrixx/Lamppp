@@ -614,7 +614,7 @@ public class MainActivity extends Activity {
         if(values==null)return "";
         StringBuilder result=new StringBuilder();
         for(int i=0;i<values.length();i++) {
-            if(i>0)result.append('\\n');
+            if(i>0)result.append('\n');
             result.append(values.optString(i,""));
         }
         return result.toString();
@@ -622,8 +622,13 @@ public class MainActivity extends Activity {
 
     private void editTrackerProxy(org.json.JSONObject tracker,String trackerName) {
         org.json.JSONObject current=tracker.optJSONObject("proxy");
-        if(current==null)current=new org.json.JSONObject();
-        final org.json.JSONObject proxy=new org.json.JSONObject(current.toString());
+        final org.json.JSONObject proxy;
+        try {
+            proxy=current==null?new org.json.JSONObject():new org.json.JSONObject(current.toString());
+        } catch(org.json.JSONException error) {
+            Toast.makeText(this,"Не удалось прочитать настройки прокси: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return;
+        }
         LinearLayout fields=new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
@@ -638,6 +643,7 @@ public class MainActivity extends Activity {
         EditText username=trackerField(fields,"Логин прокси",proxy.optString("username",""),"Необязательно",false,false);
         EditText password=trackerField(fields,"Пароль прокси",null,
                 hasText(proxy.optString("password",""))?"Сохранён • пустое поле оставляет пароль":"Введите пароль",true,false);
+        Switch clearProxyPassword=trackerSwitch(fields,"Удалить сохранённый пароль прокси",false);
         Switch useAuth=trackerSwitch(fields,"Использовать авторизацию прокси",proxy.optBoolean("useAuth",false));
         Switch bypass=trackerSwitch(fields,"Не использовать прокси для локальных адресов",proxy.optBoolean("BypassOnLocal",false));
         EditText maxErrors=trackerField(fields,"Максимум ошибок запроса",
@@ -665,7 +671,13 @@ public class MainActivity extends Activity {
                 putOptional(proxy,"refresh_uri",refresh.getText().toString());
                 putOptional(proxy,"username",username.getText().toString());
                 String pass=password.getText().toString();
-                if(!pass.isEmpty())proxy.put("password",pass);
+                if(clearProxyPassword.isChecked())proxy.remove("password");
+                else if(!pass.isEmpty())proxy.put("password",pass);
+                if(useAuth.isChecked() && !hasText(username.getText().toString())
+                        && !hasText(proxy.optString("username","")))
+                    throw new IllegalArgumentException("Для авторизации прокси укажите логин.");
+                if(useAuth.isChecked() && !hasText(pass) && !hasText(proxy.optString("password","")))
+                    throw new IllegalArgumentException("Для авторизации прокси задайте пароль.");
                 proxy.put("useAuth",useAuth.isChecked());
                 proxy.put("BypassOnLocal",bypass.isChecked());
                 proxy.put("maxRequestError",errors);
