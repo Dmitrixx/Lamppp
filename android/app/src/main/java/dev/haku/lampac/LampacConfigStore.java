@@ -69,11 +69,62 @@ final class LampacConfigStore {
         if (baseConfigFile.isFile()) {
             String baseText = new String(readBytes(baseConfigFile), StandardCharsets.UTF_8);
             if (baseText.startsWith("\\uFEFF")) baseText = baseText.substring(1);
-            effective = new JSONObject(baseText);
+            effective = new JSONObject(stripJsonComments(baseText));
         }
         JSONObject init = read();
         mergeObjects(effective, init);
         return effective;
+    }
+
+    /** Remove JSONC comments without touching comment markers inside quoted URLs or strings. */
+    private static String stripJsonComments(String source) {
+        StringBuilder out = new StringBuilder(source.length());
+        boolean inString = false;
+        boolean escaped = false;
+        boolean lineComment = false;
+        boolean blockComment = false;
+
+        for (int i = 0; i < source.length(); i++) {
+            char ch = source.charAt(i);
+            char next = i + 1 < source.length() ? source.charAt(i + 1) : '\\0';
+
+            if (lineComment) {
+                if (ch == '\\n' || ch == '\\r') {
+                    lineComment = false;
+                    out.append(ch);
+                }
+                continue;
+            }
+            if (blockComment) {
+                if (ch == '*' && next == '/') {
+                    blockComment = false;
+                    i++;
+                } else if (ch == '\\n' || ch == '\\r') {
+                    out.append(ch);
+                }
+                continue;
+            }
+            if (inString) {
+                out.append(ch);
+                if (escaped) escaped = false;
+                else if (ch == '\\\\') escaped = true;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (ch == '"') {
+                inString = true;
+                out.append(ch);
+            } else if (ch == '/' && next == '/') {
+                lineComment = true;
+                i++;
+            } else if (ch == '/' && next == '*') {
+                blockComment = true;
+                i++;
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     private static void mergeObjects(JSONObject target, JSONObject override) throws JSONException {
