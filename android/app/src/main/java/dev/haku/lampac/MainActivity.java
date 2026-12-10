@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
                 addButton("Установить и запустить Lampac",true,()->startRuntime(LampacRuntimeService.ACTION_INSTALL_START));
                 addButton("Запустить установленный сервер",false,()->startRuntime(LampacRuntimeService.ACTION_START));
                 addButton("Остановить сервер",false,()->stopRuntime());
-                addButton("Открыть Lampa APK",true,()->openLampaApp());
+                addButton("Открыть Lampa внутри приложения",true,()->openLampaEmbedded());
                 content.addView(text("Локальный адрес: 127.0.0.1:9118",13,Color.rgb(164,178,196),false));
                 gap(content,18); content.addView(text("ПОДКЛЮЧЕНИЕ К ДРУГОМУ СЕРВЕРУ",12,Color.rgb(135,157,180),true)); gap(content,8);
                 address=new EditText(this); address.setSingleLine(true); address.setTextColor(Color.WHITE); address.setHintTextColor(Color.GRAY);
@@ -1721,43 +1721,135 @@ public class MainActivity extends Activity {
         if(value.isEmpty()||(!value.startsWith("http://")&&!value.startsWith("https://"))||value.contains(" "))return null;
         while(value.endsWith("/"))value=value.substring(0,value.length()-1);return value;
     }
-    private static final String LAMPA_PACKAGE = "top.rootu.lampa";
-    private static final String LAMPA_APK_URL = "https://github.com/lampa-app/LAMPA/releases/latest/download/app-lite-release.apk";
-
-    private void openLampaApp() {
-        try {
-            Intent launch = getPackageManager().getLaunchIntentForPackage(LAMPA_PACKAGE);
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(launch);
-                Toast.makeText(this, "Открываем установленную Lampa APK. Сервер Lampac продолжает работать.", Toast.LENGTH_LONG).show();
-                return;
-            }
-        } catch (Exception error) {
-            Toast.makeText(this, "Не удалось запустить Lampa APK: " + error.getMessage(), Toast.LENGTH_LONG).show();
+    /**
+     * Opens the Lampa web client served by LampacWeb inside this application.
+     * No separate top.rootu.lampa package or APK installation is required.
+     */
+    private void openLampaEmbedded() {
+        if (web != null) {
+            setContentView(web);
+            web.requestFocus(View.FOCUS_DOWN);
+            return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("Приложение Lampa не установлено")
-                .setMessage("Установите официальный APK Lampa. После установки кнопка будет открывать отдельное приложение, а не Media Station X. Пока можно открыть веб-версию.")
-                .setNegativeButton("Веб-версия", (dialog, which) -> openServer(LOCAL_SERVER))
-                .setNeutralButton("Позже", null)
-                .setPositiveButton("Скачать APK", (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(LAMPA_APK_URL)));
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Не удалось открыть страницу загрузки APK.", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .show();
+        new Thread(() -> {
+            boolean ready = isLocalLampacReady();
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (ready) {
+                    openServer(LOCAL_SERVER);
+                    return;
+                }
+
+                new AlertDialog.Builder(this)
+                        .setTitle("Встроенная Lampa")
+                        .setMessage("Локальный Lampac пока не отвечает. Запустите уже установленный сервер, чтобы открыть Lampa прямо в этом приложении. Для первой установки используйте кнопку «Установить и запустить Lampac».")
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Запустить сервер", (dialog, which) -> {
+                            startRuntime(LampacRuntimeService.ACTION_START);
+                            waitForLampacAndOpen();
+                        })
+                        .show();
+            });
+        }, "lampa-local-check").start();
+    }
+
+    private boolean isLocalLampacReady() {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LOCAL_SERVER + "/version?type=hash").openConnection();
+            connection.setConnectTimeout(1800);
+            connection.setReadTimeout(1800);
+            connection.setRequestMethod("GET");
+            int code = connection.getResponseCode();
+            return code >= 200 && code < 300;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private void waitForLampacAndOpen() {
+        AlertDialog waiting = new AlertDialog.Builder(this)
+                .setTitle("Запуск Lampa")
+                .setMessage("Ожидаем запуск локального Lampac…")
+                .setCancelable(false)
+                .create();
+        waiting.show();
+
+        new Thread(() -> {
+            boolean ready = false;
+            for (int attempt = 0; attempt < 60; attempt++) {
+                if (isFinishing()) break;
+                if (isLocalLampacReady()) {
+                    ready = true;
+                    break;
+                }
+                try {
+                    Thread.sleep(800);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+
+            final boolean serverReady = ready;
+            runOnUiThread(() -> {
+                if (waiting.isShowing()) waiting.dismiss();
+                if (isFinishing()) return;
+                if (serverReady) {
+                    openServer(LOCAL_SERVER);
+                } else {
+                    Toast.makeText(this,
+                            "Lampac не запустился. Проверьте состояние сервера и журнал диагностики.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "lampa-wait-server").start();
     }
 
     private void openServer(String base) {
         handler.removeCallbacks(statusRefresh);
-        web=new WebView(this);web.setFocusable(true);web.setFocusableInTouchMode(true);
-        WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setLoadWithOverviewMode(true);s.setUseWideViewPort(true);s.setSupportZoom(false);
-        web.setWebChromeClient(new WebChromeClient());web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView v,String url){super.onPageFinished(v,url);v.requestFocus(View.FOCUS_DOWN);}});
-        setContentView(web);web.loadUrl(base.endsWith("/")?base:base+"/");
+
+        if (web != null) {
+            try { web.stopLoading(); web.destroy(); } catch (Exception ignored) { }
+            web = null;
+        }
+
+        web = new WebView(this);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        web.setBackgroundColor(Color.BLACK);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setSupportMultipleWindows(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setSupportZoom(false);
+
+        android.webkit.CookieManager cookies = android.webkit.CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, true);
+
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.requestFocus(View.FOCUS_DOWN);
+            }
+        });
+
+        setContentView(web);
+        web.loadUrl(base.endsWith("/") ? base : base + "/");
+        web.requestFocus(View.FOCUS_DOWN);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if(web!=null&&e.getAction()==KeyEvent.ACTION_DOWN&&e.getKeyCode()==KeyEvent.KEYCODE_MENU){web.destroy();web=null;showDashboard(selectedSection);return true;}
