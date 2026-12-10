@@ -593,17 +593,13 @@ public final class LampacRuntimeService extends Service {
     private void startServerOnce(ProotLauncher launcher) throws Exception {
         // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
         // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
-        String disableGst = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
-                + "cfg=\"$(dirname \"$core\")/init.conf\"; test -s \"$cfg\"; "
-                + "[ -e \"$cfg.android-gst-backup\" ] || cp \"$cfg\" \"$cfg.android-gst-backup\"; "
-                + "python3 -c 'import json,os,sys; p=sys.argv[1]; f=open(p,encoding=\"utf-8-sig\"); d=json.load(f); f.close(); b=d.get(\"BaseModule\"); "
-                + "b=b if isinstance(b,dict) else {}; d[\"BaseModule\"]=b; s=b.get(\"SkipModules\"); s=s if isinstance(s,list) else []; "
-                + "s=[x for x in s if not (isinstance(x,str) and x.lower()==\"gstreamer\")]; s.append(\"GStreamer\"); b[\"SkipModules\"]=s; "
-                + "tmp=p+\".android-tmp\"; f=open(tmp,\"w\",encoding=\"utf-8\"); json.dump(d,f,ensure_ascii=False,indent=2); f.write(chr(10)); "
-                + "f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,p)' \"$cfg\"; "
-                + "grep -Eq '\"SkipModules\"[[:space:]]*:[[:space:]]*\\[[^]]*\"GStreamer\"' \"$cfg\"";
-        int gstConfigCode = runAsRoot(launcher, disableGst);
-        if (gstConfigCode != 0) throw new IOException("Не удалось отключить несовместимый модуль GStreamer (код " + gstConfigCode + ").");
+        try {
+            new LampacConfigStore(this).ensureModuleSkipped("GStreamer");
+            Log.i(TAG, "GStreamer module excluded from Lampac startup via init.conf.");
+        } catch (Exception error) {
+            throw new IOException("Не удалось безопасно отключить несовместимый модуль GStreamer: "
+                    + safe(error.getMessage()), error);
+        }
         String command = "set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
                 + "test -n \"$core\"; cd \"$(dirname \"$core\")\"; "
                 + "export DOTNET_ROOT=/opt/dotnet DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0 "
