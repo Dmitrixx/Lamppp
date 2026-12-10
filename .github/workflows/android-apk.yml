@@ -88,6 +88,7 @@ jobs:
           grep -Fq 'onReceivedHttpError' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'webview-http-errors.log' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'probeAllOnlineRoutes()' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
+          grep -Fq 'memkey=__route_probe__' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'probeLocalMethodStatus(route.getKey(), "OPTIONS")' Lamppp/android/app/src/main/java/dev/haku/lampac/MainActivity.java
           grep -Fq 'new File(context.getFilesDir(), "cache")' Lamppp/android/app/src/main/java/dev/haku/lampac/ProjectorProotHost.java
           grep -Fq 'LoadedModules' Lamppp/android/app/src/main/java/dev/haku/lampac/LampacRuntimeService.java
