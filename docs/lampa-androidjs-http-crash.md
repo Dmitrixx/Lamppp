@@ -93,3 +93,21 @@ The projector screen showed: `Не удалось отключить несов�
 The startup step no longer invokes `python3`, `jq`, `sed`, or `grep`. It now calls `LampacConfigStore.ensureModuleSkipped("GStreamer")` in the Android process. The helper reads the effective `base.conf` + `init.conf` configuration, preserves the inherited `SkipModules` array (arrays replace rather than merge), appends only the GStreamer exclusion, writes through the existing backup/atomic-replacement path, and verifies the saved setting before starting `Core.dll`.
 
 The APK version is bumped to `1.1.14` (`versionCode 16`). CI explicitly checks that this startup path uses the Java config store and contains no `python3 -c` dependency. A fresh installation/start on the projector is still required to confirm the service starts successfully on the actual rootfs.
+
+
+## Follow-up: distinguish the Lampa source list from registered provider routes
+
+The earlier device health report tested only the shell routes and /lite/withsearch; it did not test the actual Online bootstrap chain used by Online/plugin.js:
+
+- /externalids
+- /lite/events
+- /lifeevents
+- each returned local /lite/{provider} route.
+
+The new diagnostics check the first three directly. They then fetch GET /lite/events without a title or IDs, which enumerates the configured source list without running a film search. For each returned local 127.0.0.1:9118/lite/... path, the app sends OPTIONS only. In ASP.NET Core a GET-only action should match the route and return 405; a missing route returns 404. Non-local override hosts are skipped and never contacted.
+
+The report now includes ProviderRoutes: sources=N; localRoutes=N; mapped=N; missing404=N plus up to 20 missing routes. This distinguishes a module assembly loaded but controller route absent, a controller route present but provider search failing, and an externally overridden source that needs separate host/path diagnosis.
+
+The PRoot host now creates files/cache before launching the engine, to remove the repeated non-fatal missing bind-source warning.
+
+APK version for these checks: 1.1.15 (versionCode 17). The route probe does not prove provider websites are available; it checks only local route registration.
