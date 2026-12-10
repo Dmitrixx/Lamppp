@@ -1898,6 +1898,7 @@ public class MainActivity extends Activity {
             }
 
             java.util.LinkedHashMap<String, String> localRoutes = new java.util.LinkedHashMap<>();
+            java.util.LinkedHashSet<String> externalHosts = new java.util.LinkedHashSet<>();
             int externalSkipped = 0;
             for (int i = 0; i < sources.length(); i++) {
                 org.json.JSONObject source = sources.optJSONObject(i);
@@ -1913,6 +1914,9 @@ public class MainActivity extends Activity {
                     String routePath = uri.getPath();
                     if (!localHost || !localPort) {
                         externalSkipped++;
+                        String authority = uri.getScheme() + "://" + (host == null ? "<relative>" : host)
+                                + (port < 0 ? "" : ":" + port);
+                        if (externalHosts.size() < 10) externalHosts.add(authority);
                         continue;
                     }
                     if (routePath == null || !routePath.startsWith("/lite/")) continue;
@@ -1946,6 +1950,7 @@ public class MainActivity extends Activity {
                     + "; requestErrors=" + requestErrors
                     + "; otherStatus=" + otherStatus
                     + "; externalSkipped=" + externalSkipped
+                    + (externalHosts.isEmpty() ? "" : "; externalHosts=[" + String.join(",", externalHosts) + "]")
                     + (missingPaths.isEmpty() ? "" : "; missing=[" + String.join(",", missingPaths) + "]")
                     + (otherPaths.isEmpty() ? "" : "; other=[" + String.join(",", otherPaths) + "]");
         } catch (Exception error) {
