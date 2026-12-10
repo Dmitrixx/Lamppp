@@ -1928,6 +1928,17 @@ public class MainActivity extends Activity {
             java.util.List<String> missingPaths = new java.util.ArrayList<>();
             java.util.List<String> otherPaths = new java.util.ArrayList<>();
             for (java.util.Map.Entry<String, String> route : localRoutes.entrySet()) {
+                // Online/ModInit applies a 10 requests/second WAF limit to /lite/.
+                // Keep this diagnostic below that rate instead of causing its own 429s.
+                if (mapped + missing + requestErrors + otherStatus > 0) {
+                    try { Thread.sleep(120); }
+                    catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return "eventsHTTP=200; sources=" + sources.length()
+                                + "; routeProbe=interrupted; checked="
+                                + (mapped + missing + requestErrors + otherStatus);
+                    }
+                }
                 int code = probeLocalMethodStatus(route.getKey(), "OPTIONS");
                 if (code == 404) {
                     missing++;
