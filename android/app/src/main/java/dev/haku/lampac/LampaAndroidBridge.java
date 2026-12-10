@@ -306,17 +306,18 @@ public final class LampaAndroidBridge {
             return true;
         }
 
-        if (resultCode == Activity.RESULT_FIRST_USER) {
+        if (resultCode == Activity.RESULT_FIRST_USER || resultCode == 2) {
             String returnedUrl = returnedUrl(result, pendingLink);
-            applyPlaybackResult(returnedUrl, 0, 0, true);
+            long durationMs = result == null ? 0 : Math.max(0, result.getIntExtra("duration", 0));
+            applyPlaybackResult(returnedUrl, 0, durationMs, true);
             clearPending();
             return true;
         }
 
         if (resultCode == Activity.RESULT_CANCELED || resultCode == Activity.RESULT_OK
-                || resultCode == 2 || resultCode == 3) {
-            long positionMs = result == null ? 0 : Math.max(0, result.getLongExtra("position", 0));
-            long durationMs = result == null ? 0 : Math.max(0, result.getLongExtra("duration", 0));
+                || resultCode == 3) {
+            long positionMs = result == null ? 0 : Math.max(0, result.getIntExtra("position", 0));
+            long durationMs = result == null ? 0 : Math.max(0, result.getIntExtra("duration", 0));
             String returnedUrl = returnedUrl(result, pendingLink);
             if (positionMs > 0 || durationMs > 0) {
                 applyPlaybackResult(returnedUrl, positionMs, durationMs, false);
