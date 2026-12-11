@@ -226,7 +226,7 @@ public static class AladinBorth
                         req.Headers.Add("Referer", string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer);
                         req.Headers.Add("sec-ch-ua", AladinBrowser.SecChUa);
                         req.Headers.Add("sec-ch-ua-mobile", "?0");
-                        req.Headers.Add("sec-ch-ua-platform", "\"Linux\"");
+                        req.Headers.Add("sec-ch-ua-platform", "\"macOS\"");
                         req.Headers.Add("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
 
                         using var resp = await _httpClient.SendAsync(req);
