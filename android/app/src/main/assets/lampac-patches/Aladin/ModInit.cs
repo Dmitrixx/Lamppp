@@ -89,7 +89,7 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             liveStreamTtl = 14400
         });
 
-        CurlClient.Profile = string.IsNullOrWhiteSpace(conf.tlsProfile) ? "chrome_133" : conf.tlsProfile;
+        CurlClient.Profile = string.IsNullOrWhiteSpace(conf.tlsProfile) ? "chrome_154" : conf.tlsProfile;
         AladinNative.Configure(conf);
 
         if (!CurlClient.Initialize(conf.nativeLibrary))
