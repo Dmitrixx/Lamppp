@@ -452,7 +452,7 @@ public final class LampacRuntimeService extends Service {
             // Host-side marker proves the exporter and the guest rootfs share
             // the same diagnostics path even before the .NET module starts.
             try {
-                File diagnostics = new File(host.rootfsDir, "tmp/aladin-diagnostics.log");
+                File diagnostics = new File(host.cacheDir, "aladin-diagnostics.log");
                 File diagnosticsDir = diagnostics.getParentFile();
                 if (diagnosticsDir != null && !diagnosticsDir.isDirectory()) diagnosticsDir.mkdirs();
                 String marker = "[ALADIN-INSTALL] " + java.time.Instant.now().toString()
