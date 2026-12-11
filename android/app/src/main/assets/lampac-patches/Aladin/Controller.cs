@@ -320,6 +320,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
         string edgeHash = AladinNative.CdnControls(stream, init);
 
         var response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
+        AladinNative.Diagnostic($"HLS_PLAYLIST_FETCH status={response.Status} cdn={new Uri(url).Host}");
         bool edgeRefreshed = false;
         bool transientRetried = false;
         int maxAttempts = Math.Max(1, mirrors.Count) + 1;
@@ -368,11 +369,15 @@ public class AladinController : BaseOnlineController<ModuleConf>
             break;
         }
 
+        AladinNative.Diagnostic($"HLS_PLAYLIST_RESULT status={response.Status} cdn={new Uri(url).Host}");
         if (response.Status != 200)
             return StatusCode(response.Status == 0 ? 502 : response.Status);
 
         if (string.IsNullOrEmpty(response.Body))
+        {
+            AladinNative.Diagnostic("HLS_PLAYLIST_EMPTY_BODY");
             return StatusCode(502);
+        }
 
         string baseUrl = response.Target ?? url;
         string body = AladinHls.Rewrite(response.Body, uri =>
@@ -404,6 +409,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
         byte[] bytes = null;
         var response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
+        AladinNative.Diagnostic($"HLS_ITEM_FETCH status={response.Status} cdn={new Uri(url).Host}");
         bool edgeRefreshed = false;
         bool transientRetried = false;
 
@@ -453,6 +459,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
             break;
         }
 
+        AladinNative.Diagnostic($"HLS_ITEM_RESULT status={response.Status} bytes={bytes?.Length ?? 0} cdn={new Uri(url).Host}");
         if (bytes == null || response.Status < 200 || response.Status >= 300)
             return StatusCode(response.Status == 0 ? 502 : response.Status);
 
