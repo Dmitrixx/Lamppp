@@ -147,16 +147,21 @@ public static class AladinBorth
     #endregion
 
     #region Dynamic JS Runtime Extraction
-    public static async Task<string> ComputeFromHtmlAsync(string playerHtml, string viewporti, string linkHost)
+    public static async Task<string> ComputeFromHtmlAsync(
+        string playerHtml,
+        string viewporti,
+        string linkHost,
+        string referer = null,
+        string fingerprintHash = null)
     {
         if (string.IsNullOrEmpty(playerHtml) || string.IsNullOrEmpty(viewporti))
-            return Compute(viewporti);
+            return Compute(viewporti, fingerprintHash);
 
         try
         {
             var match = Regex.Match(playerHtml, @"<script[^>]+src=[""']([^""']*(?:app|player|build)[^""']*\.js)[""']", RegexOptions.IgnoreCase);
             if (!match.Success)
-                return Compute(viewporti);
+                return Compute(viewporti, fingerprintHash);
 
             string scriptPath = match.Groups[1].Value;
             string scriptUrl = scriptPath.StartsWith("http")
@@ -166,8 +171,12 @@ public static class AladinBorth
             if (!_scriptRunnerCache.TryGetValue(scriptUrl, out string runnerCode))
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, scriptUrl);
-                req.Headers.Add("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
-                req.Headers.Add("Referer", $"{linkHost.TrimEnd('/')}/");
+                req.Headers.Add("User-Agent", AladinBrowser.UserAgent);
+                req.Headers.Add("Referer", string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer);
+                req.Headers.Add("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"");
+                req.Headers.Add("sec-ch-ua-mobile", "?0");
+                req.Headers.Add("sec-ch-ua-platform", "\"Linux\"");
+                req.Headers.Add("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
 
                 using var resp = await _httpClient.SendAsync(req);
                 if (!resp.IsSuccessStatusCode)
@@ -185,7 +194,7 @@ public static class AladinBorth
             {
                 string transformed = ExecuteRunnerWithJint(runnerCode, viewporti);
                 if (!string.IsNullOrEmpty(transformed))
-                    return FormatBorth(transformed);
+                    return FormatBorth(transformed, fingerprintHash);
             }
         }
         catch
