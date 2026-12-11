@@ -674,7 +674,7 @@ internal static class AladinNative
         }
     }
 
-    static string ActIdFor(JObject fileList, int translation, int season, int episode)
+    public static string ActIdFor(JObject fileList, int translation, int season, int episode)
     {
         if (fileList == null)
             return null;
