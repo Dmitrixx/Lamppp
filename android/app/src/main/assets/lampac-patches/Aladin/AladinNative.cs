@@ -391,7 +391,7 @@ internal static class AladinNative
             {
                 stream.Ws = new NativeWsSession(init, stream, browser);
                 stream.Ws.Start();
-                stream.Ws.WaitForEdge(1000);
+                stream.Ws.WaitForEdge(5000);
             }
 
             Register(stream, init);
