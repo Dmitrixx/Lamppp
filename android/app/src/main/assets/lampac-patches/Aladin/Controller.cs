@@ -704,7 +704,15 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             return null;
         }
 
-        string borth = AladinBorth.Compute(viewporti, init.fingerprintHash);
+        // Refresh the provider's short-lived fingerprint before BNSI. The
+        // public player traces show this same 64-hex value in Borth and CDN controls.
+        string liveFingerprint = await AladinGuard.ForHost(linkHost).GetTokenAsync();
+        string borthFingerprint = AladinGuard.IsFingerprintHash(liveFingerprint)
+            ? liveFingerprint
+            : init.fingerprintHash;
+        AladinNative.Diagnostic($"LEGACY_BORTH_FINGERPRINT source={(AladinGuard.IsFingerprintHash(liveFingerprint) ? "guard" : "config")} host={new Uri(linkHost).Host}");
+
+        string borth = AladinBorth.Compute(viewporti, borthFingerprint);
         string postUrl = $"{linkHost}/bnsi/movies/{actId}";
         var bnsiHeaders = HeadersModel.Init(
             ("User-Agent", userAgent),
@@ -737,7 +745,7 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
 
         if (!hasHls)
         {
-            string dynamicBorth = await AladinBorth.ComputeFromHtmlAsync(html, viewporti, linkHost, playerUrl, init.fingerprintHash);
+            string dynamicBorth = await AladinBorth.ComputeFromHtmlAsync(html, viewporti, linkHost, playerUrl, borthFingerprint);
             if (!string.IsNullOrEmpty(dynamicBorth) && dynamicBorth != borth)
             {
                 bnsiHeaders.RemoveAll(x => x.name == "Borth");
