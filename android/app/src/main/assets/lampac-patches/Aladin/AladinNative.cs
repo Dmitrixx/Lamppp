@@ -93,13 +93,23 @@ internal static class AladinNative
 
         string cacheKey = $"{init.token}|{kinopoiskId}|{imdbId}|{tokenMovie}|{translation}|{season}|{episode}|{preferHost}";
 
-        if (_resolved.TryGetValue(cacheKey, out var cached) &&
-            DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(Math.Max(60, init.urlTtl)))
+        if (_resolved.TryGetValue(cacheKey, out var cached))
         {
-            Serilog.Log.Information(
-                "Aladin native resolve cache hit: translation {Translation}, season {Season}, episode {Episode}",
-                translation, season, episode);
-            return cached.Stream;
+            bool stillLive = _live.ContainsKey(cached.Stream.Id) &&
+                DateTime.UtcNow - cached.Stream.ResolvedAt <
+                    TimeSpan.FromSeconds(Math.Max(60, init.liveStreamTtl));
+            bool cacheFresh = DateTime.UtcNow - cached.At <
+                TimeSpan.FromSeconds(Math.Max(60, init.urlTtl));
+
+            if (stillLive && cacheFresh)
+            {
+                Serilog.Log.Information(
+                    "Aladin native resolve cache hit: translation {Translation}, season {Season}, episode {Episode}",
+                    translation, season, episode);
+                return cached.Stream;
+            }
+
+            _resolved.TryRemove(cacheKey, out _);
         }
 
         var task = _inflight.GetOrAdd(cacheKey, _ => Task.Run(() =>
@@ -423,6 +433,13 @@ internal static class AladinNative
         {
             _live.TryRemove(id, out _);
             stream.Ws?.Close();
+
+            foreach (var pair in _resolved)
+            {
+                if (ReferenceEquals(pair.Value.Stream, stream))
+                    _resolved.TryRemove(pair.Key, out _);
+            }
+
             return null;
         }
 
