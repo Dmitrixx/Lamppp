@@ -250,7 +250,22 @@ internal static class AladinNative
                 continue;
             }
 
-            string borth = AladinBorth.Compute(viewporti, init.fingerprintHash);
+            // The provider rotates this 64-hex challenge token. Public player
+            // captures show the same value in Borth's prefix and Accepts-Controls.
+            // Fetch it before BNSI rather than using the old fixed placeholder.
+            string liveFingerprint = null;
+            try
+            {
+                liveFingerprint = AladinGuard.ForHost(host).GetTokenAsync(browser).GetAwaiter().GetResult();
+            }
+            catch { }
+
+            string borthFingerprint = AladinGuard.IsFingerprintHash(liveFingerprint)
+                ? liveFingerprint
+                : init.fingerprintHash;
+            Diagnostic($"BORTH_FINGERPRINT source={(AladinGuard.IsFingerprintHash(liveFingerprint) ? "guard" : "config")} host={new Uri(host).Host}");
+
+            string borth = AladinBorth.Compute(viewporti, borthFingerprint);
             if (string.IsNullOrEmpty(borth))
                 continue;
 
@@ -316,7 +331,7 @@ internal static class AladinNative
                 try
                 {
                     string dynamicBorth = AladinBorth.ComputeFromHtmlAsync(
-                        html, viewporti, host, playerUrl, init.fingerprintHash).GetAwaiter().GetResult();
+                        html, viewporti, host, playerUrl, borthFingerprint).GetAwaiter().GetResult();
 
                     if (!string.IsNullOrEmpty(dynamicBorth) &&
                         !string.Equals(dynamicBorth, borth, StringComparison.Ordinal))
@@ -391,6 +406,7 @@ internal static class AladinNative
                 Pnr = payload["pnr"]?.ToString() ?? "",
                 Pnk = payload["pnk"]?.ToString() ?? "",
                 Tracks = ParseTracks(payload["tracks"] as JArray),
+                CdnEdge = borthFingerprint,
                 ResolvedAt = DateTime.UtcNow,
                 Browser = browser
             };
@@ -557,6 +573,8 @@ internal static class AladinNative
         string edge = stream?.Ws?.EdgeHash;
         if (string.IsNullOrEmpty(edge))
             edge = stream?.CdnEdge;
+        if (string.IsNullOrEmpty(edge))
+            edge = AladinGuard.GetLiveToken(stream?.LinkHost);
         if (string.IsNullOrEmpty(edge))
             edge = init.fingerprintHash;
         return string.IsNullOrEmpty(edge) ? null : edge;
