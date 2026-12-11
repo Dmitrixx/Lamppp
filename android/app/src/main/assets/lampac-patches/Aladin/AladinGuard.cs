@@ -28,8 +28,7 @@ public sealed class AladinGuard
     private static readonly TimeSpan TokenTtl = TimeSpan.FromSeconds(90);
     private const int RequestTimeoutMs = 8000;
 
-    private const string SecChUa =
-        "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"";
+    private const string SecChUa = AladinBrowser.SecChUa;
 
     private AladinGuard(string linkHost)
     {
