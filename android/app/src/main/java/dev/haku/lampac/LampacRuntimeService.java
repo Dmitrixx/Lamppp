@@ -195,18 +195,70 @@ public final class LampacRuntimeService extends Service {
         String savedVersion = preferences.getString("lampac_version", "");
         boolean unknownVersion = savedVersion == null || savedVersion.trim().isEmpty()
                 || "0.0.0".equals(savedVersion.trim());
-        // Older installs may predate the version preference. Verify them once against
-        // the pinned Lampac release even when routine automatic updates are disabled.
-        if (!force && !unknownVersion && !preferences.getBoolean("auto_update", true)) return;
-        if (unknownVersion)
-            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY previous=" + (savedVersion == null ? "null" : savedVersion));
-        try {
-            updateLampacIfNeeded(host, launcher, force || unknownVersion);
-        } catch (Exception error) {
-            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY_FAILED type="
-                    + error.getClass().getSimpleName() + " message=" + safe(error.getMessage()));
+        // Migrate installations created before we persisted the Lampac version.
+        // This one-time pinned recovery is not disabled by the routine auto-update switch.
+        if (unknownVersion) {
+            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY_START previous="
+                    + (savedVersion == null ? "null" : savedVersion) + " target=" + LAMPAC_VERSION);
+            try {
+                installPinnedLampac(host, launcher);
+            } catch (Exception error) {
+                appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY_FAILED type="
+                        + error.getClass().getSimpleName() + " message=" + safe(error.getMessage()));
+                Log.w(TAG, "Lampac version recovery failed; keeping installed server", error);
+                publish("Не удалось проверить базовую версию Lampac: " + safe(error.getMessage()));
+            }
+            return;
+        }
+        if (!force && !preferences.getBoolean("auto_update", true)) return;
+        try { updateLampacIfNeeded(host, launcher, force); }
+        catch (Exception error) {
             Log.w(TAG, "Lampac update failed; keeping installed version", error);
             publish("Обновление не удалось; запускаем установленный Lampac: " + safe(error.getMessage()));
+        }
+    }
+
+    /**
+     * Install the pinned base release when an older app has no trustworthy version
+     * marker. Existing init.conf is copied out and restored after extraction.
+     */
+    private void installPinnedLampac(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
+        File archive = new File(host.cacheDir, "lampac-pinned-" + LAMPAC_VERSION + ".zip");
+        File savedConfig = new File(host.cacheDir, "lampac-init-preserved.conf");
+        File downloaded = downloadVerified(LAMPAC_URL, archive, "SHA-256", LAMPAC_SHA256, MAX_LAMPAC_ZIP);
+        try {
+            long expanded = zipExpandedSize(downloaded);
+            long free = new StatFs(host.rootfsDir.getAbsolutePath()).getAvailableBytes();
+            if (free < expanded + 128L * 1024L * 1024L)
+                throw new IOException("Недостаточно места для восстановления Lampac " + LAMPAC_VERSION + ".");
+
+            File currentCore = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
+            File currentConfig = currentCore == null ? null : new File(currentCore.getParentFile(), "init.conf");
+            boolean hadConfig = currentConfig != null && currentConfig.isFile();
+            if (hadConfig) copyFile(currentConfig, savedConfig);
+
+            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY_ARCHIVE_VERIFIED bytes=" + downloaded.length());
+            publish("Восстанавливаем базовую версию Lampac " + LAMPAC_VERSION + " (настройки сохраняются)…");
+            String command = "set -e; mkdir -p /opt/lampac; "
+                    + "unzip -oq /tmp/" + downloaded.getName() + " -d /opt/lampac; "
+                    + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
+                    + "dir=$(dirname \"$core\"); test -f \"$dir/Shared.dll\"; "
+                    + (hadConfig ? "cp /tmp/lampac-init-preserved.conf \"$dir/init.conf\"; " : "")
+                    + "rm -f /tmp/" + downloaded.getName() + " /tmp/lampac-init-preserved.conf";
+            int code = runAsRoot(launcher, command);
+            if (code != 0) throw new IOException("Восстановление Lampac завершилось с кодом " + code + ".");
+
+            getSharedPreferences("lampac_haku", MODE_PRIVATE).edit()
+                    .putString("lampac_version", LAMPAC_VERSION)
+                    .putLong("lampac_update_check", System.currentTimeMillis())
+                    .apply();
+            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY_DONE version=" + LAMPAC_VERSION
+                    + " initConfPreserved=" + hadConfig);
+            publish("Базовая версия Lampac " + LAMPAC_VERSION + " подтверждена. Устанавливаем патчи…");
+        } finally {
+            downloaded.delete();
+            archive.delete();
+            savedConfig.delete();
         }
     }
 
