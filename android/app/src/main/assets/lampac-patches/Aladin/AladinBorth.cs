@@ -207,8 +207,8 @@ public static class AladinBorth
                             scriptUrl,
                             AladinRequestKind.Script,
                             string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer,
-                            linkHost,
-                            10000)).ConfigureAwait(false);
+                            origin: null,
+                            timeoutMilliseconds: 10000)).ConfigureAwait(false);
 
                         if (scriptResponse.Status != 200 || string.IsNullOrEmpty(scriptResponse.Body))
                         {
