@@ -9,6 +9,7 @@ internal enum AladinRequestKind
 {
     Page,
     Xhr,
+    Script,
     Guard,
     GuardPost,
     Media,
@@ -194,6 +195,14 @@ internal sealed class AladinBrowser
                 headers["upgrade-insecure-requests"] = "1";
                 break;
 
+            case AladinRequestKind.Script:
+                headers["accept"] = "text/javascript, application/javascript, application/ecmascript, */*;q=0.8";
+                headers["sec-fetch-dest"] = "script";
+                headers["sec-fetch-mode"] = "no-cors";
+                headers["sec-fetch-site"] = "same-origin";
+                headers["priority"] = "u=1";
+                break;
+
             case AladinRequestKind.Guard:
             case AladinRequestKind.GuardPost:
                 headers["accept"] = "application/json, text/plain, */*";
@@ -280,6 +289,13 @@ internal sealed class AladinBrowser
                 "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
                 "origin", "referer", "accept-encoding", "accept-language",
                 "priority", "user-agent", "authorizations", "accepts-controls"
+            ],
+            AladinRequestKind.Script =>
+            [
+                "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+                "user-agent", "accept", "sec-fetch-site", "sec-fetch-mode",
+                "sec-fetch-dest", "referer", "accept-encoding", "accept-language",
+                "priority"
             ],
             AladinRequestKind.Guard =>
             [
