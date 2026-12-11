@@ -331,7 +331,7 @@ internal static class AladinNative
                 try
                 {
                     string dynamicBorth = AladinBorth.ComputeFromHtmlAsync(
-                        html, viewporti, host, playerUrl, borthFingerprint).GetAwaiter().GetResult();
+                        html, viewporti, host, playerUrl, borthFingerprint, browser).GetAwaiter().GetResult();
 
                     if (!string.IsNullOrEmpty(dynamicBorth) &&
                         !string.Equals(dynamicBorth, borth, StringComparison.Ordinal))
