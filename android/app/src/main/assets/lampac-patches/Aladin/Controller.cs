@@ -614,27 +614,31 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
     async Task<DirectData> ResolveBnsiStreamFromHost(string linkHost, string token, string token_movie, string t, int s, short e, long kinopoisk_id, string imdb_id)
     {
         var pUri = new System.Text.StringBuilder();
-        pUri.Append($"{linkHost}/?token={Uri.EscapeDataString(token)}");
+        pUri.Append($"{linkHost}/");
         if (!string.IsNullOrEmpty(token_movie))
-            pUri.Append($"&token_movie={Uri.EscapeDataString(token_movie)}");
+            pUri.Append($"?token_movie={Uri.EscapeDataString(token_movie)}");
         else if (kinopoisk_id > 0)
-            pUri.Append($"&kp={kinopoisk_id}");
+            pUri.Append($"?kp={kinopoisk_id}");
         else if (!string.IsNullOrEmpty(imdb_id))
-            pUri.Append($"&imdb={Uri.EscapeDataString(imdb_id)}");
+            pUri.Append($"?imdb={Uri.EscapeDataString(imdb_id)}");
 
+        string separator = pUri.ToString().Contains('?') ? "&" : "?";
+        pUri.Append(separator).Append("token=").Append(Uri.EscapeDataString(token));
         if (s > 0) pUri.Append($"&season={s}");
         if (e > 0) pUri.Append($"&episode={e}");
-        if (!string.IsNullOrEmpty(t)) pUri.Append($"&translation={Uri.EscapeDataString(t)}");
+        pUri.Append("&hidden=trailerButton");
 
         string playerUrl = pUri.ToString();
-        const string userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+        const string userAgent = AladinBrowser.UserAgent;
+        const string secChUa = "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"";
         var playerHeaders = HeadersModel.Init(
             ("User-Agent", userAgent),
             ("Referer", init.referer ?? $"{linkHost}/"),
-            ("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""),
+            ("sec-ch-ua", secChUa),
             ("sec-ch-ua-mobile", "?0"),
             ("sec-ch-ua-platform", "\"Linux\""),
-            ("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
+            ("Accept-Language", string.IsNullOrWhiteSpace(init.acceptLanguage) ? "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7" : init.acceptLanguage),
+            ("Upgrade-Insecure-Requests", "1")
         );
 
         AladinNative.Diagnostic($"LEGACY_PLAYER_GET host={new Uri(linkHost).Host} translation={t} season={s} episode={e}");
@@ -668,8 +672,11 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             string rawJson = flMatch.Groups[1].Value;
             var fl = Newtonsoft.Json.Linq.JObject.Parse(rawJson);
 
-            if (fl["active"]?["id"] != null)
-                actId = fl["active"]["id"].ToString();
+            if (s <= 0 || e <= 0)
+            {
+                if (fl["active"]?["id"] != null)
+                    actId = fl["active"]["id"].ToString();
+            }
 
             if (fl["all"] != null && !string.IsNullOrEmpty(t))
             {
@@ -713,13 +720,19 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             Serilog.Log.Warning(ex, "Aladin fileList parse failed for host {Host}", new Uri(linkHost).Host);
         }
 
+        if (string.IsNullOrEmpty(actId) && s > 0 && e > 0)
+        {
+            AladinNative.Diagnostic($"LEGACY_EPISODE_TRANSLATION_MISSING host={new Uri(linkHost).Host} season={s} episode={e} translation={t}");
+            return null;
+        }
+
         if (string.IsNullOrEmpty(actId))
         {
             AladinNative.Diagnostic($"LEGACY_ACTID_MISSING host={new Uri(linkHost).Host}");
             return null;
         }
 
-        string borth = AladinBorth.Compute(viewporti);
+        string borth = AladinBorth.Compute(viewporti, init.fingerprintHash);
         string postUrl = $"{linkHost}/bnsi/movies/{actId}";
         var bnsiHeaders = HeadersModel.Init(
             ("User-Agent", userAgent),
@@ -729,14 +742,17 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             ("Accept", "application/json, text/plain, */*"),
             ("X-Requested-With", "XMLHttpRequest"),
             ("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8"),
-            ("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""),
+            ("sec-ch-ua", secChUa),
             ("sec-ch-ua-mobile", "?0"),
             ("sec-ch-ua-platform", "\"Linux\""),
-            ("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
+            ("sec-fetch-site", "same-origin"),
+            ("sec-fetch-mode", "cors"),
+            ("sec-fetch-dest", "empty"),
+            ("Accept-Language", string.IsNullOrWhiteSpace(init.acceptLanguage) ? "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7" : init.acceptLanguage)
         );
 
         string audioParam = string.IsNullOrEmpty(t) ? "66" : t;
-        string postData = $"token={Uri.EscapeDataString(token)}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={Uri.EscapeDataString(audioParam)}";
+        string postData = $"token={Uri.EscapeDataString(token)}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={Uri.EscapeDataString(audioParam)}&subtitle=";
 
         AladinNative.Diagnostic($"LEGACY_BNSI_POST host={new Uri(linkHost).Host} act={actId} translation={t} season={s} episode={e}");
         var bnsiResp = await httpHydra.Post<BnsiResponse>(postUrl, postData, safety: true, addheaders: bnsiHeaders);
