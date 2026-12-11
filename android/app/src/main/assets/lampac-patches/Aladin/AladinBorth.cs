@@ -159,35 +159,67 @@ public static class AladinBorth
 
         try
         {
-            var match = Regex.Match(playerHtml, @"<script[^>]+src=[""']([^""']*(?:app|player|build)[^""']*\.js)[""']", RegexOptions.IgnoreCase);
-            if (!match.Success)
-                return Compute(viewporti, fingerprintHash);
+            var scriptTags = Regex.Matches(
+                playerHtml,
+                @"<script[^>]+src=[""']([^""']+\.js(?:\?[^""']*)?)[""'][^>]*>",
+                RegexOptions.IgnoreCase);
 
-            string scriptPath = match.Groups[1].Value;
-            string scriptUrl = scriptPath.StartsWith("http")
-                ? scriptPath
-                : $"{linkHost.TrimEnd('/')}/{scriptPath.TrimStart('/')}";
-
-            if (!_scriptRunnerCache.TryGetValue(scriptUrl, out string runnerCode))
+            var scriptPaths = new List<string>();
+            foreach (Match scriptTag in scriptTags)
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, scriptUrl);
-                req.Headers.Add("User-Agent", AladinBrowser.UserAgent);
-                req.Headers.Add("Referer", string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer);
-                req.Headers.Add("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"");
-                req.Headers.Add("sec-ch-ua-mobile", "?0");
-                req.Headers.Add("sec-ch-ua-platform", "\"Linux\"");
-                req.Headers.Add("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
+                string candidate = scriptTag.Groups[1].Value;
+                if (string.IsNullOrWhiteSpace(candidate) ||
+                    candidate.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                    continue;
 
-                using var resp = await _httpClient.SendAsync(req);
-                if (!resp.IsSuccessStatusCode)
-                    return Compute(viewporti);
+                // The first script in the bundle is commonly runtime.js; it only
+                // loads chunks and does not contain the Borth transform functions.
+                string fileName = candidate.Split('?')[0];
+                if (fileName.Contains("runtime", StringComparison.OrdinalIgnoreCase))
+                    continue;
 
-                string jsContent = await resp.Content.ReadAsStringAsync();
-                runnerCode = ExtractRunnerFromJs(jsContent);
-                if (!string.IsNullOrEmpty(runnerCode))
+                if (!scriptPaths.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+                    scriptPaths.Add(candidate);
+            }
+
+            // Inspect the app entry point first, then the remaining build chunks.
+            scriptPaths = scriptPaths
+                .OrderBy(x => x.Contains("/app", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .Take(4)
+                .ToList();
+
+            string runnerCode = null;
+            foreach (string scriptPath in scriptPaths)
+            {
+                string scriptUrl = Uri.TryCreate(scriptPath, UriKind.Absolute, out var absolute)
+                    ? absolute.ToString()
+                    : new Uri(new Uri(linkHost.TrimEnd('/') + "/"), scriptPath).ToString();
+
+                if (!_scriptRunnerCache.TryGetValue(scriptUrl, out runnerCode))
                 {
-                    _scriptRunnerCache.TryAdd(scriptUrl, runnerCode);
+                    using var req = new HttpRequestMessage(HttpMethod.Get, scriptUrl);
+                    req.Headers.Add("User-Agent", AladinBrowser.UserAgent);
+                    req.Headers.Add("Referer", string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer);
+                    req.Headers.Add("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"");
+                    req.Headers.Add("sec-ch-ua-mobile", "?0");
+                    req.Headers.Add("sec-ch-ua-platform", "\"Linux\"");
+                    req.Headers.Add("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
+
+                    using var resp = await _httpClient.SendAsync(req);
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        runnerCode = null;
+                        continue;
+                    }
+
+                    string jsContent = await resp.Content.ReadAsStringAsync();
+                    runnerCode = ExtractRunnerFromJs(jsContent);
+                    if (!string.IsNullOrEmpty(runnerCode))
+                        _scriptRunnerCache.TryAdd(scriptUrl, runnerCode);
                 }
+
+                if (!string.IsNullOrEmpty(runnerCode))
+                    break;
             }
 
             if (!string.IsNullOrEmpty(runnerCode))
