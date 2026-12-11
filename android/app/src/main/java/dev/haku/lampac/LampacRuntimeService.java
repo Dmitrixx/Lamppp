@@ -327,11 +327,18 @@ public final class LampacRuntimeService extends Service {
     private void installAladinPatch(ProjectorProotHost host, ProotLauncher launcher) {
         String installedVersion = getSharedPreferences("lampac_haku", MODE_PRIVATE)
                 .getString("lampac_version", "0.0.0");
+        boolean arm32Process = host.isArm32Process();
+        appendAladinDiagnostic(host, "PATCH_CHECK lampacVersion=" + installedVersion
+                + " requiredVersion=" + LAMPAC_VERSION + " arm32Process=" + arm32Process
+                + " process64Bit=" + android.os.Process.is64Bit()
+                + " supportedAbis=" + java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS));
         if (!LAMPAC_VERSION.equals(installedVersion)) {
+            appendAladinDiagnostic(host, "PATCH_SKIPPED reason=lampac_version_mismatch");
             publish("Патч Aladin пропущен: требуется Lampac " + LAMPAC_VERSION + "; используется штатный модуль.");
             return;
         }
-        if (!host.isArm32Process()) {
+        if (!arm32Process) {
+            appendAladinDiagnostic(host, "PATCH_SKIPPED reason=not_arm32_process");
             publish("Нативный Aladin пропущен: эта библиотека предназначена для ARMHF.");
             return;
         }
@@ -449,26 +456,13 @@ public final class LampacRuntimeService extends Service {
                     .append("rm -rf /tmp/aladin-patch; ");
             int patchCode = runAsRoot(launcher, install.toString());
             if (patchCode != 0) throw new IOException("Не удалось атомарно установить исходники Aladin (код " + patchCode + ").");
-            // Host-side marker proves the exporter and the guest rootfs share
-            // the same diagnostics path even before the .NET module starts.
-            try {
-                File diagnostics = new File(host.cacheDir, "aladin-diagnostics.log");
-                File diagnosticsDir = diagnostics.getParentFile();
-                if (diagnosticsDir != null && !diagnosticsDir.isDirectory()) diagnosticsDir.mkdirs();
-                String marker = "[ALADIN-INSTALL] " + java.time.Instant.now().toString()
-                        + " patch=installed nativeReady=" + nativeReady + System.lineSeparator();
-                try (FileOutputStream output = new FileOutputStream(diagnostics, true)) {
-                    output.write(marker.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    output.flush();
-                    output.getFD().sync();
-                }
-            } catch (Exception diagnosticError) {
-                Log.w(TAG, "Could not write Aladin install diagnostic marker", diagnosticError);
-            }
+            appendAladinDiagnostic(host, "PATCH_INSTALLED nativeReady=" + nativeReady);
             publish(nativeReady
                     ? "Aladin: ARMHF TLS-клиент установлен; старый способ сохранён как резервный."
                     : "Aladin: исходники обновлены; нативный TLS недоступен, будет использован резервный способ.");
         } catch (Exception error) {
+            appendAladinDiagnostic(host, "PATCH_FAILED type=" + error.getClass().getSimpleName()
+                    + " message=" + safe(error.getMessage()));
             Log.w(TAG, "Aladin patch was not applied; keeping the original module where possible", error);
             publish("Патч Aladin не применён; Lampac продолжит запуск со штатным модулем: " + safe(error.getMessage()));
         } finally {
@@ -476,6 +470,35 @@ public final class LampacRuntimeService extends Service {
             deleteTree(stageDir);
             deleteTree(new File(host.rootfsDir, "tmp/aladin-patch"));
             new File(host.rootfsDir, "tmp/libcurl-impersonate-armhf.tar.gz").delete();
+        }
+    }
+
+    /**
+     * Write diagnostics to both plausible guest /tmp backing locations.
+     * The PRoot version bundled on some devices binds Android cache to /tmp;
+     * other layouts leave guest /tmp backed by rootfs/tmp. Export both so the
+     * diagnostic path is never silently guessed.
+     */
+    private void appendAladinDiagnostic(ProjectorProotHost host, String message) {
+        String line = "[ALADIN-HOST] " + java.time.Instant.now().toString() + " "
+                + safe(message) + System.lineSeparator();
+        File[] targets = {
+                new File(host.cacheDir, "aladin-diagnostics.log"),
+                new File(host.rootfsDir, "tmp/aladin-diagnostics.log")
+        };
+        for (File target : targets) {
+            try {
+                File parent = target.getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+                    throw new IOException("cannot create diagnostics directory");
+                try (FileOutputStream output = new FileOutputStream(target, true)) {
+                    output.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    output.flush();
+                    output.getFD().sync();
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Unable to append Aladin diagnostic marker (" + target.getName() + ")", error);
+            }
         }
     }
 
