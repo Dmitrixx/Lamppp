@@ -357,7 +357,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
                 continue;
             }
 
-            if ((response.Status == 429 || response.Status >= 500) && !transientRetried)
+            if ((response.Status == 0 || response.Status == 429 || response.Status >= 500) && !transientRetried)
             {
                 transientRetried = true;
                 await Task.Delay(500);
