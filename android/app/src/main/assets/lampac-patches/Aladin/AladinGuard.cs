@@ -234,7 +234,7 @@ public sealed class AladinGuard
         request.Headers.TryAddWithoutValidation("User-Agent", AladinBrowser.UserAgent);
         request.Headers.TryAddWithoutValidation("sec-ch-ua", SecChUa);
         request.Headers.TryAddWithoutValidation("sec-ch-ua-mobile", "?0");
-        request.Headers.TryAddWithoutValidation("sec-ch-ua-platform", "\"Linux\"");
+        request.Headers.TryAddWithoutValidation("sec-ch-ua-platform", "\"macOS\"");
         request.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
         request.Headers.TryAddWithoutValidation("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
         request.Headers.TryAddWithoutValidation("Referer", _linkHost + "/");
