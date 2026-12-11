@@ -111,3 +111,14 @@ The report now includes ProviderRoutes: sources=N; localRoutes=N; mapped=N; miss
 The PRoot host now creates files/cache before launching the engine, to remove the repeated non-fatal missing bind-source warning.
 
 APK version for these checks: 1.1.15 (versionCode 17). The route probe does not prove provider websites are available; it checks only local route registration.
+
+
+## Follow-up: native HTTP GET sentinel regression (2026-12-11)
+
+The latest device log showed repeated `POST HTTP 405` responses for GET-only Lampa/Lampac routes such as `/online.js`, `/ts.js`, `/tmdbproxy.js`, and `/lite/{provider}`.
+
+The pinned Lampa bundle's `updatePluginDB()` calls its native request layer with `post_data=false` for a body-less GET. The previous Android bridge treated JavaScript Boolean `false` as a payload, serialized it to the text `false`, and selected POST because a body was present. This was a bridge contract bug, not a set of independent Lampac route failures.
+
+Bridge 1.1.16-16 now treats only Boolean `false` as Lampa's no-body sentinel. Missing/null values remain body-less; strings (including the literal string `"false"`), JSON objects/arrays, and other actual payload values remain bodies. An explicit `method`/`type` still takes precedence. JUnit tests cover the sentinel and payload cases, and CI runs `testDebugUnitTest` before packaging.
+
+This fix targets the repeated 405 group. It does not resolve the separate CubProxy 500, the optional SISI/startpage 404s, the TorrServer GStreamer capability 404, or malformed native URLs.

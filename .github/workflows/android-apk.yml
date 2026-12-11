@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: lampac-nextgen/lampac
-          ref: '1.93.1'
+          ref: '1.93.2'
           path: lampac
           fetch-depth: 1
       - name: Checkout pinned Lampa web client
@@ -49,16 +49,24 @@ jobs:
           cp Lamppp/android/app/src/main/assets/lampac-patches/JacRed/ApiController.cs lampac/Modules/JacRed/ApiController.cs
           test -s lampac/Modules/JacRed/ModInit.cs
           test -s lampac/Modules/JacRed/ApiController.cs
-      - name: Compile patched JacRed against Lampac 1.93.1
+      - name: Compile patched JacRed against Lampac 1.93.2
         working-directory: lampac
         run: dotnet build Modules/JacRed/JacRed.csproj --configuration Release --nologo
+      - name: Apply Android TorrServer patch
+        run: |
+          set -euo pipefail
+          cp Lamppp/android/app/src/main/assets/lampac-patches/TorrServer/ModInit.cs lampac/Modules/TorrServer/ModInit.cs
+          test -s lampac/Modules/TorrServer/ModInit.cs
+      - name: Compile patched TorrServer against Lampac 1.93.2
+        working-directory: lampac
+        run: dotnet build Modules/TorrServer/TorrServer.csproj --configuration Release --nologo
       - name: Patch LampaWeb and validate the Android torrent guard
         run: |
           set -euo pipefail
           cp Lamppp/android/app/src/main/assets/lampac-patches/LampaWeb/ApiController.cs lampac/Modules/LampaWeb/Controllers/ApiController.cs
           grep -Fq "if (navigator.userAgent.toLowerCase().indexOf('android') >= 0 && !Platform.is('android') && !Torserver.gstWork()) return Platform.install('apk');" lampa-client/app.min.js
           grep -Fq 'embedded Android WebView' lampac/Modules/LampaWeb/Controllers/ApiController.cs
-      - name: Compile patched LampaWeb controller against Lampac 1.93.1
+      - name: Compile patched LampaWeb controller against Lampac 1.93.2
         working-directory: lampac
         run: dotnet build Modules/LampaWeb/LampaWeb.csproj --configuration Release --nologo
       - name: Validate embedded Android and Vimu bridge contract
@@ -71,7 +79,9 @@ jobs:
           grep -Fq 'asusfilelist' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'startfrom' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'onActivityResult' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
-          grep -Fq 'BRIDGE_VERSION = "1.1.15-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'BRIDGE_VERSION = "1.1.16-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'NativeHttpRequestPolicy.hasBody(postData)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'NativeHttpRequestPolicy.defaultMethod(requestBody != null)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'public void httpReq(String requestJson, int returnIndex)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'public String getResp(String index)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'Lampa.Android.httpCall(' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
@@ -133,6 +143,9 @@ jobs:
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
+      - name: Run native HTTP request policy unit tests
+        working-directory: android
+        run: gradle testDebugUnitTest --no-daemon --max-workers=2
       - name: Restore release signing key
         id: signing
         env:

@@ -45,10 +45,12 @@ public final class LampacRuntimeService extends Service {
     private static final String TAG = "LampacHAKU";
     private static final String CHANNEL = "lampac-runtime";
     private static final int NOTIFICATION_ID = 9118;
-    private static final String LAMPAC_VERSION = "1.93.1";
+    private static final String LAMPAC_VERSION = "1.93.2";
+    // Older installs may not have persisted lampac_version; 1.93.1 was the prior bundled baseline.
+    private static final String LEGACY_LAMPAC_VERSION_WITHOUT_PREF = "1.93.1";
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
-    private static final String LAMPAC_SHA256 = "4b90674cf1b50cd1e7bb138e7015b0974ef5e41ab92a2077b46110dc50acf5a7";
-    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.1/lampac-nextgen.zip";
+    private static final String LAMPAC_SHA256 = "a85f207224b6420970adcf09d4c0bdb77c6c4062b39ad8b9fc5c03c76bba5590";
+    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.2/lampac-nextgen.zip";
     private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final String DOTNET_VERSION = "10.0.15";
     private static final String DOTNET_ARM32_SHA512 = "487a707e8e16080424e239fb8eeabccaa9d91a520197322d28de8d1dc15ed21edcce2de15f77ee8fa776e27f14708afdc5fa2dfabc75cef459872197de60a589";
@@ -171,6 +173,8 @@ public final class LampacRuntimeService extends Service {
         try { installCode = runAsRoot(launcher, install); }
         finally { lampac.delete(); guestLampac.delete(); }
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
+        getSharedPreferences("lampac_haku", MODE_PRIVATE).edit()
+                .putString("lampac_version", LAMPAC_VERSION).apply();
         installTorrServerPatch(host, launcher);
         installJacRedMonitorPatch(host, launcher);
         installLampaWebPatch(host, launcher);
@@ -231,7 +235,7 @@ public final class LampacRuntimeService extends Service {
             return;
         } finally { if (connection != null) connection.disconnect(); }
         String latest = release.optString("tag_name", "").replaceFirst("^[vV]", "");
-        String installed = getSharedPreferences("lampac_haku", MODE_PRIVATE).getString("lampac_version", LAMPAC_VERSION);
+        String installed = getSharedPreferences("lampac_haku", MODE_PRIVATE).getString("lampac_version", LEGACY_LAMPAC_VERSION_WITHOUT_PREF);
         if (!latest.matches("^[0-9]+(\\.[0-9]+){1,3}$")) { publish("Не удалось распознать версию Lampac; оставлена текущая версия."); return; }
         getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putLong("lampac_update_check", now).apply();
         if (compareVersions(latest, installed) <= 0) {

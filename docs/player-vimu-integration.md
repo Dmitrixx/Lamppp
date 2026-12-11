@@ -1,6 +1,6 @@
 # Vimu integration in the embedded Lampa client
 
-Status: implemented in the `player` branch; CI build passed before native HTTP bridge expansion. The new API-16 HTTP bridge change is awaiting a fresh Android build and device playback verification.
+Status: implemented in the `player` branch. Bridge API 16 and its native HTTP request contract are covered by CI; the 1.1.16-16 false-sentinel regression fix is included in the current branch. Actual Vimu playback and playlist switching still require device verification.
 
 ## How it works
 

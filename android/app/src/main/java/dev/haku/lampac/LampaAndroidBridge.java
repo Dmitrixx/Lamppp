@@ -41,7 +41,7 @@ import java.util.concurrent.Executors;
  */
 public final class LampaAndroidBridge {
     private static final int VIMU_REQUEST_CODE = 7421;
-    private static final String BRIDGE_VERSION = "1.1.15-16";
+    private static final String BRIDGE_VERSION = "1.1.16-16";
     private static final String VIMU_PLAYLIST_MIME = "application/vnd.gtvbox.filelist";
     private static final String[] VIMU_PACKAGES = {
             "net.gtvbox.videoplayer",
@@ -186,7 +186,7 @@ public final class LampaAndroidBridge {
             byte[] requestBody = null;
             String contentType = params.optString("contentType", "");
 
-            if (postData != null && postData != JSONObject.NULL) {
+            if (postData != JSONObject.NULL && NativeHttpRequestPolicy.hasBody(postData)) {
                 String bodyText;
                 if (postData instanceof JSONObject || postData instanceof JSONArray) {
                     bodyText = postData.toString();
@@ -206,7 +206,7 @@ public final class LampaAndroidBridge {
                 }
             }
 
-            if (method.isEmpty()) method = requestBody == null ? "GET" : "POST";
+            if (method.isEmpty()) method = NativeHttpRequestPolicy.defaultMethod(requestBody != null);
             if ("GET".equals(method) || "HEAD".equals(method)) requestBody = null;
             if (!("GET".equals(method) || "HEAD".equals(method) || "POST".equals(method)
                     || "PUT".equals(method) || "PATCH".equals(method) || "DELETE".equals(method)
