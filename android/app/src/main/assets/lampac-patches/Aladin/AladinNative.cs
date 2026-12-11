@@ -493,14 +493,17 @@ internal static class AladinNative
 
         stream.LastRefresh = DateTime.UtcNow;
 
+        // Keep the existing telemetry socket alive until a replacement stream
+        // has been resolved successfully. A failed refresh must not destroy the
+        // only working CDN edge session.
         var oldWs = stream.Ws;
-        oldWs?.Close();
-        stream.Ws = null;
 
         int translation = int.TryParse(stream.Translation, out int parsed) ? parsed : 0;
         var fresh = ResolveSync(init, 0, null, stream.TokenMovie, translation, stream.Season, stream.Episode, stream.LinkHost);
         if (fresh == null)
             return stream;
+
+        oldWs?.Close();
 
         _live.TryRemove(fresh.Id, out _);
 
