@@ -82,7 +82,7 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             httpRetries = 2,
             resolveTimeout = 120, // Budget for bounded attempts across the mirror pool.
             urlTtl = 7200,
-            wsReconnectAttempts = 3,
+            wsReconnectAttempts = 20,
             wsMaxSessions = 12,
             wsHandshakeConcurrency = 2,
             liveMaxStreams = 256,
