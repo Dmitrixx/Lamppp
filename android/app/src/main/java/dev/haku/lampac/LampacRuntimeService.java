@@ -341,7 +341,7 @@ public final class LampacRuntimeService extends Service {
         boolean nativeReady = false;
         try {
             String[] files = {
-                    "AladinBorth.cs", "AladinBrowser.cs", "AladinHls.cs", "AladinNative.cs",
+                    "AladinBorth.cs", "AladinBrowser.cs", "AladinGuard.cs", "AladinHls.cs", "AladinNative.cs",
                     "Controller.cs", "CurlClient.cs", "Model.cs", "ModInit.cs", "ModuleConf.cs",
                     "native/curl_shim.c", "manifest.json"
             };
