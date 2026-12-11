@@ -113,6 +113,7 @@ public final class LampacRuntimeService extends Service {
         if (new File(rootfs, "opt/dotnet/dotnet").isFile() && containsCoreDll(new File(rootfs, "opt/lampac"))) {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
             tryUpdateLampac(host, launcher, true);
+            ensureIcuRuntime(host, launcher);
             installTorrServerPatch(host, launcher);
             installAladinPatch(host, launcher);
             applyTorrServer4kProfile(host);
@@ -129,10 +130,12 @@ public final class LampacRuntimeService extends Service {
         }
 
         publish("Устанавливаем системные библиотеки Debian…");
-        String icu = arm32 ? "libicu76" : "libicu78";
-        String packages = "set -e; apt-get update; apt-get install -y --no-install-recommends opensysusers; "
+        String packages = "set -e; apt-get update; icu_pkg=''; "
+                + "for p in libicu78 libicu76 libicu74 libicu72 libicu70 libicu67; do "
+                + "if apt-cache show \"$p\" >/dev/null 2>&1; then icu_pkg=\"$p\"; break; fi; done; "
+                + "test -n \"$icu_pkg\"; apt-get install -y --no-install-recommends opensysusers; "
                 + "dpkg --root=/ --configure -a; apt-get install -y --no-install-recommends ca-certificates curl fontconfig "
-                + icu + " zlib1g tar nodejs unzip libgcc-s1 libstdc++6; apt-get clean; rm -rf /var/lib/apt/lists/*";
+                + "\"$icu_pkg\" zlib1g tar nodejs unzip libgcc-s1 libstdc++6; apt-get clean; rm -rf /var/lib/apt/lists/*";
         int apt = runAsRoot(launcher, packages);
         if (apt != 0) throw new IOException("Установка системных пакетов Debian завершилась с кодом " + apt);
 
@@ -184,10 +187,67 @@ public final class LampacRuntimeService extends Service {
         }
         ProotLauncher launcher = new ProotLauncher(host);
         tryUpdateLampac(host, launcher, false);
+        ensureIcuRuntime(host, launcher);
         installTorrServerPatch(host, launcher);
         installAladinPatch(host, launcher);
         applyTorrServer4kProfile(host);
         startServer(launcher);
+    }
+
+    /**
+     * .NET globalization requires system ICU when invariant mode is disabled.
+     * Older projector rootfs images may predate the current Lampac runtime, so
+     * verify the actual Debian userspace and repair the ICU runtime before Core starts.
+     */
+    private void ensureIcuRuntime(ProjectorProotHost host, ProotLauncher launcher) throws Exception {
+        File report = new File(host.cacheDir, "lampac-icu-check.txt");
+        report.delete();
+        appendAladinDiagnostic(host, "ICU_RUNTIME_CHECK_START");
+        String command = "set -e; report=/tmp/lampac-icu-check.txt; "
+                + "{ echo \"uname=$(uname -m)\"; "
+                + "echo \"dpkg_arch=$(dpkg --print-architecture 2>/dev/null || echo unknown)\"; "
+                + "echo \"long_bits=$(getconf LONG_BIT 2>/dev/null || echo unknown)\"; "
+                + "dpkg-query -W -f='\u0024{binary:Package} \u0024{Version} \u0024{db:Status-Status}\\n' 'libicu*' 2>/dev/null || true; "
+                + "ldconfig -p 2>/dev/null | grep -E 'libicu(uc|i18n)\\.so\\.' || true; } > \"\u0024report\"; "
+                + "if ldconfig -p 2>/dev/null | grep -qE 'libicuuc\\.so\\.[0-9]+' "
+                + "&& ldconfig -p 2>/dev/null | grep -qE 'libicui18n\\.so\\.[0-9]+'; then "
+                + "echo ICU_PRESENT >> \"\u0024report\"; "
+                + "else echo ICU_MISSING >> \"\u0024report\"; apt-get update -qq; "
+                + "icu_pkg=''; for p in libicu78 libicu76 libicu74 libicu72 libicu70 libicu67; do "
+                + "if apt-cache show \"\u0024p\" >/dev/null 2>&1; then icu_pkg=\"\u0024p\"; break; fi; done; "
+                + "if [ -z \"\u0024icu_pkg\" ]; then echo NO_COMPATIBLE_ICU_PACKAGE >> \"\u0024report\"; exit 41; fi; "
+                + "echo ICU_INSTALLING:\u0024icu_pkg >> \"\u0024report\"; "
+                + "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \"\u0024icu_pkg\" >> \"\u0024report\" 2>&1; "
+                + "ldconfig; "
+                + "ldconfig -p 2>/dev/null | grep -qE 'libicuuc\\.so\\.[0-9]+'; "
+                + "ldconfig -p 2>/dev/null | grep -qE 'libicui18n\\.so\\.[0-9]+'; "
+                + "echo ICU_READY:\u0024icu_pkg >> \"\u0024report\"; fi";
+        int code;
+        try {
+            code = runAsRoot(launcher, command);
+        } finally {
+            if (report.isFile()) {
+                try (InputStream input = new FileInputStream(report)) {
+                    byte[] bytes = new byte[(int) Math.min(report.length(), 48L * 1024L)];
+                    int count = input.read(bytes);
+                    if (count > 0) {
+                        String[] lines = new String(bytes, 0, count, java.nio.charset.StandardCharsets.UTF_8).split("\\R");
+                        appendAladinDiagnostic(host, "ICU_RUNTIME_REPORT_BEGIN");
+                        for (String line : lines) if (!line.trim().isEmpty())
+                            appendAladinDiagnostic(host, "ICU_RUNTIME " + line);
+                    }
+                } catch (Exception error) {
+                    appendAladinDiagnostic(host, "ICU_RUNTIME_REPORT_READ_FAILED type=" + error.getClass().getSimpleName());
+                }
+            } else {
+                appendAladinDiagnostic(host, "ICU_RUNTIME_REPORT_MISSING");
+            }
+            report.delete();
+        }
+        appendAladinDiagnostic(host, "ICU_RUNTIME_CHECK_FINISHED exitCode=" + code);
+        if (code != 0) {
+            throw new IOException("Не удалось проверить или установить ICU для .NET (код " + code + ").");
+        }
     }
 
     private void tryUpdateLampac(ProjectorProotHost host, ProotLauncher launcher, boolean force) {
