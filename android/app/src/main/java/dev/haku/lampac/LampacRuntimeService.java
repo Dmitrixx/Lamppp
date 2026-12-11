@@ -435,7 +435,7 @@ public final class LampacRuntimeService extends Service {
                     + "rm -rf \"$new_dir\"; if [ -d \"$module_dir\" ]; then cp -a \"$module_dir\" \"$new_dir\"; else mkdir -p \"$new_dir\"; fi; "
                     + "mkdir -p \"$new_dir/native\"; ");
             String[] overlayFiles = {
-                    "AladinBorth.cs", "AladinBrowser.cs", "AladinHls.cs", "AladinNative.cs",
+                    "AladinBorth.cs", "AladinBrowser.cs", "AladinGuard.cs", "AladinHls.cs", "AladinNative.cs",
                     "Controller.cs", "CurlClient.cs", "Model.cs", "ModInit.cs", "ModuleConf.cs",
                     "native/curl_shim.c"
             };
