@@ -191,9 +191,20 @@ public final class LampacRuntimeService extends Service {
     }
 
     private void tryUpdateLampac(ProjectorProotHost host, ProotLauncher launcher, boolean force) {
-        if (!force && !getSharedPreferences("lampac_haku", MODE_PRIVATE).getBoolean("auto_update", true)) return;
-        try { updateLampacIfNeeded(host, launcher, force); }
-        catch (Exception error) {
+        android.content.SharedPreferences preferences = getSharedPreferences("lampac_haku", MODE_PRIVATE);
+        String savedVersion = preferences.getString("lampac_version", "");
+        boolean unknownVersion = savedVersion == null || savedVersion.trim().isEmpty()
+                || "0.0.0".equals(savedVersion.trim());
+        // Older installs may predate the version preference. Verify them once against
+        // the pinned Lampac release even when routine automatic updates are disabled.
+        if (!force && !unknownVersion && !preferences.getBoolean("auto_update", true)) return;
+        if (unknownVersion)
+            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY previous=" + (savedVersion == null ? "null" : savedVersion));
+        try {
+            updateLampacIfNeeded(host, launcher, force || unknownVersion);
+        } catch (Exception error) {
+            appendAladinDiagnostic(host, "LAMPAC_VERSION_RECOVERY_FAILED type="
+                    + error.getClass().getSimpleName() + " message=" + safe(error.getMessage()));
             Log.w(TAG, "Lampac update failed; keeping installed version", error);
             publish("Обновление не удалось; запускаем установленный Lampac: " + safe(error.getMessage()));
         }
@@ -328,18 +339,19 @@ public final class LampacRuntimeService extends Service {
         String installedVersion = getSharedPreferences("lampac_haku", MODE_PRIVATE)
                 .getString("lampac_version", "0.0.0");
         boolean arm32Process = host.isArm32Process();
+        boolean arm64Process = android.os.Process.is64Bit();
         appendAladinDiagnostic(host, "PATCH_CHECK lampacVersion=" + installedVersion
                 + " requiredVersion=" + LAMPAC_VERSION + " arm32Process=" + arm32Process
-                + " process64Bit=" + android.os.Process.is64Bit()
+                + " arm64Process=" + arm64Process
                 + " supportedAbis=" + java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS));
         if (!LAMPAC_VERSION.equals(installedVersion)) {
             appendAladinDiagnostic(host, "PATCH_SKIPPED reason=lampac_version_mismatch");
             publish("Патч Aladin пропущен: требуется Lampac " + LAMPAC_VERSION + "; используется штатный модуль.");
             return;
         }
-        if (!arm32Process) {
-            appendAladinDiagnostic(host, "PATCH_SKIPPED reason=not_arm32_process");
-            publish("Нативный Aladin пропущен: эта библиотека предназначена для ARMHF.");
+        if (!arm32Process && !arm64Process) {
+            appendAladinDiagnostic(host, "PATCH_SKIPPED reason=unsupported_process_architecture");
+            publish("Патч Aladin пропущен: архитектура процесса не поддерживается.");
             return;
         }
 
@@ -368,6 +380,7 @@ public final class LampacRuntimeService extends Service {
                 copyFile(source, target);
             }
 
+            if (arm32Process) {
             File coreForNative = findFile(new File(host.rootfsDir, "opt/lampac"), "Core.dll");
             File nativeDir = new File(coreForNative == null
                     ? new File(host.rootfsDir, "opt/lampac") : coreForNative.getParentFile(), "native");
@@ -430,6 +443,13 @@ public final class LampacRuntimeService extends Service {
                 } finally {
                     archive.delete();
                 }
+            }
+
+            } else {
+                // Do not load the 32-bit ARMHF .so into this 64-bit ARM64 Debian process.
+                // The patched Aladin module retains its managed HttpClient fallback.
+                appendAladinDiagnostic(host,
+                        "NATIVE_TLS_SKIPPED architecture=arm64 reason=arm64_libcurl_shim_not_packaged fallback=HttpClient");
             }
 
             StringBuilder install = new StringBuilder("set -e; core=$(find /opt/lampac -type f -name Core.dll -print -quit); "
