@@ -67,8 +67,9 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             fingerprintHash = "de80f4dfcbc8eb0d394107a7255229002170b9fb2950a014af8dc3c313853aac",
             referer = "https://kinogo.media/",
             acceptLanguage = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
-            // Current BNSI hosts observed in public player network captures (Nov 26-Dec 1, 2026).
-            // Keep the older hosts as fallbacks because this provider rotates its player hosts.
+            // polynoy-as: BNSI 200 JSON responses observed Nov 27-Dec 1, 2026.
+            // wind-as: player page observed Nov 26, BNSI not independently verified.
+            // Keep the former hosts as fallbacks because the provider rotates mirrors.
             linkhosts = new List<string>
             {
                 "https://polynoy-as.stravers.live",
@@ -78,8 +79,8 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
                 "https://Aport-as.allarknow.online"
             },
             nativeProxy = "",
-            httpRetries = 3,
-            resolveTimeout = 45, // Covers bounded page retries plus the BNSI request.
+            httpRetries = 2,
+            resolveTimeout = 120, // Budget for bounded attempts across the mirror pool.
             urlTtl = 7200,
             wsReconnectAttempts = 3,
             wsMaxSessions = 12,
