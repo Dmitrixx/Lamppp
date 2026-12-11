@@ -22,9 +22,9 @@ internal enum AladinRequestKind
 /// </summary>
 internal sealed class AladinBrowser
 {
-    // The public capture used Chrome 158, while curl-impersonate 2.4.2
-    // currently provides Chrome 154. Keep UA and Sec-CH aligned with TLS.
-    public const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
+    // The public capture used Chrome 158/Linux. curl-impersonate 2.4.2 currently
+    // provides Chrome 154/macOS, so keep UA and Sec-CH aligned with that profile.
+    public const string UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
 
     public const string SecChUa = "\"Chromium\";v=\"154\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"154\"";
     const string AcceptLanguage = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
@@ -183,7 +183,7 @@ internal sealed class AladinBrowser
 
         headers["sec-ch-ua"] = SecChUa;
         headers["sec-ch-ua-mobile"] = "?0";
-        headers["sec-ch-ua-platform"] = "\"Linux\"";
+        headers["sec-ch-ua-platform"] = "\"macOS\"";
 
         switch (kind)
         {
