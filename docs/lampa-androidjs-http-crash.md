@@ -122,3 +122,12 @@ The pinned Lampa bundle's `updatePluginDB()` calls its native request layer with
 Bridge 1.1.16-16 now treats only Boolean `false` as Lampa's no-body sentinel. Missing/null values remain body-less; strings (including the literal string `"false"`), JSON objects/arrays, and other actual payload values remain bodies. An explicit `method`/`type` still takes precedence. JUnit tests cover the sentinel and payload cases, and CI runs `testDebugUnitTest` before packaging.
 
 This fix targets the repeated 405 group. It does not resolve the separate CubProxy 500, the optional SISI/startpage 404s, the TorrServer GStreamer capability 404, or malformed native URLs.
+
+
+## Follow-up: silent optional Android TV channel capability check (2026-12-11)
+
+Lampa's pinned bundle calls `updateChannel(where)` when favorites are added or removed. That function checks AndroidJS API level 28 and emits the generic "Обновите приложение до версии 28" Bell notification when the embedded bridge does not advertise that API.
+
+The HAKU embedded bridge currently implements native API level 16 (HTTP, external player/torrent handoff and related methods). Android TV launcher-channel synchronization is optional and is not implemented. The LampaWeb app.min.js patch now changes only this capability check to `checkVersion(28, true)`, which suppresses the misleading update notification while continuing to skip the unsupported channel-sync call. It does not advertise API 28 and does not change favorites, playback, or HTTP behavior.
+
+APK version: 1.1.17 (versionCode 19), native bridge API remains 16.

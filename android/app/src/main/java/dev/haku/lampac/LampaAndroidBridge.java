@@ -41,7 +41,7 @@ import java.util.concurrent.Executors;
  */
 public final class LampaAndroidBridge {
     private static final int VIMU_REQUEST_CODE = 7421;
-    private static final String BRIDGE_VERSION = "1.1.16-16";
+    private static final String BRIDGE_VERSION = "1.1.17-16";
     private static final String VIMU_PLAYLIST_MIME = "application/vnd.gtvbox.filelist";
     private static final String[] VIMU_PACKAGES = {
             "net.gtvbox.videoplayer",

@@ -79,7 +79,9 @@ jobs:
           grep -Fq 'asusfilelist' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'startfrom' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'onActivityResult' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
-          grep -Fq 'BRIDGE_VERSION = "1.1.16-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
+          grep -Fq 'if (checkVersion(28)) AndroidJS.updateChannel(where);' lampa-client/app.min.js
+          grep -Fq 'if (checkVersion(28, true)) AndroidJS.updateChannel(where);' Lamppp/android/app/src/main/assets/lampac-patches/LampaWeb/ApiController.cs
+          grep -Fq 'BRIDGE_VERSION = "1.1.17-16"' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'NativeHttpRequestPolicy.hasBody(postData)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'NativeHttpRequestPolicy.defaultMethod(requestBody != null)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java
           grep -Fq 'public void httpReq(String requestJson, int returnIndex)' Lamppp/android/app/src/main/java/dev/haku/lampac/LampaAndroidBridge.java

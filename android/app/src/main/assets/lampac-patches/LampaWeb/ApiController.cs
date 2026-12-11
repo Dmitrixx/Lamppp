@@ -208,6 +208,13 @@ public class ApiController : BaseController
         // Do not interrupt torrent playback with the native-APK recommendation dialog.
         bulder = bulder.Replace("if (navigator.userAgent.toLowerCase().indexOf('android') >= 0 && !Platform.is('android') && !Torserver.gstWork()) return Platform.install('apk');", "");
 
+        // Android TV home-screen channel synchronization (AndroidJS API 28) is optional.
+        // The embedded bridge intentionally implements API 16 only; keep this capability
+        // check silent instead of showing a misleading "update the app" notification
+        // whenever the user adds/removes a Lampa favorite.
+        bulder = bulder.Replace("if (checkVersion(28)) AndroidJS.updateChannel(where);",
+            "if (checkVersion(28, true)) AndroidJS.updateChannel(where);");
+
         bulder = bulder.Replace("status$1 = false;", "status$1 = true;"); // local apk to personal.lampa
         bulder = bulder.Replace("return status$1;", "return true;"); // отключение рекламы
         bulder = bulder.Replace("if (!Storage.get('metric_uid', ''))", "return;"); // metric
