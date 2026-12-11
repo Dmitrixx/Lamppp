@@ -316,13 +316,15 @@ public class AladinController : BaseOnlineController<ModuleConf>
             return NotFound();
 
         stream.Ws?.UpdateProgress(url);
+        stream.Ws?.WaitForEdge(5000);
+        string edgeHash = AladinNative.CdnControls(stream, init);
 
-        var response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, AladinNative.CdnControls(stream, init)));
+        var response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
 
         if (response.Status is 403 or 404)
         {
             await Task.Delay(500);
-            response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, AladinNative.CdnControls(stream, init)));
+            response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
         }
 
         if (response.Status == 403)
@@ -333,7 +335,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
             await Task.Run(() => AladinNative.Refresh(stream, init));
             stream.Ws?.WaitForEdge(1500);
             url = AladinNative.Rebuild(stream, url);
-            response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, AladinNative.CdnControls(stream, init)));
+            response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
         }
 
         if (response.Status != 200)
@@ -367,6 +369,8 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
         url = AladinNative.Rebuild(stream, url);
         stream.Ws?.UpdateProgress(url);
+        stream.Ws?.WaitForEdge(5000);
+        string edgeHash = AladinNative.CdnControls(stream, init);
 
         byte[] bytes = null;
         var response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, AladinNative.CdnControls(stream, init), out bytes));
