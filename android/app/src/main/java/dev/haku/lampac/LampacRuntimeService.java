@@ -45,10 +45,10 @@ public final class LampacRuntimeService extends Service {
     private static final String TAG = "LampacHAKU";
     private static final String CHANNEL = "lampac-runtime";
     private static final int NOTIFICATION_ID = 9118;
-    private static final String LAMPAC_VERSION = "1.93.0";
+    private static final String LAMPAC_VERSION = "1.93.2";
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
-    private static final String LAMPAC_SHA256 = "6da05b72581db4653a3cff0c8237e9b67d66f10e45550e62c42315c1df1f1c28";
-    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.0/lampac-nextgen.zip";
+    private static final String LAMPAC_SHA256 = "a85f207224b6420970adcf09d4c0bdb77c6c4062b39ad8b9fc5c03c76bba5590";
+    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.2/lampac-nextgen.zip";
     private static final String ALADIN_CURL_VERSION = "2.3.2";
     private static final String ALADIN_CURL_URL = "https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.arm-linux-gnueabihf.tar.gz";
     private static final String ALADIN_CURL_SHA256 = "1cc6b1a140cbcfdf96ab8d889be5b9780fe5871853b6142f9f30e9f589d6eb32";
@@ -164,6 +164,10 @@ public final class LampacRuntimeService extends Service {
         int installCode = runAsRoot(launcher, install);
         lampac.delete();
         if (installCode != 0) throw new IOException("Распаковка Lampac завершилась с кодом " + installCode);
+        // Record the exact upstream base before applying version-gated module overlays.
+        getSharedPreferences("lampac_haku", MODE_PRIVATE).edit()
+                .putString("lampac_version", LAMPAC_VERSION)
+                .apply();
         installTorrServerPatch(host, launcher);
         installAladinPatch(host, launcher);
         applyTorrServer4kProfile(host);
@@ -223,7 +227,9 @@ public final class LampacRuntimeService extends Service {
         } finally { if (connection != null) connection.disconnect(); }
         getSharedPreferences("lampac_haku", MODE_PRIVATE).edit().putLong("lampac_update_check", now).apply();
         String latest = release.optString("tag_name", "").replaceFirst("^[vV]", "");
-        String installed = getSharedPreferences("lampac_haku", MODE_PRIVATE).getString("lampac_version", LAMPAC_VERSION);
+        // Unknown versions must be upgraded/verified before a version-specific
+        // module patch is allowed to overlay the installed source.
+        String installed = getSharedPreferences("lampac_haku", MODE_PRIVATE).getString("lampac_version", "0.0.0");
         if (!latest.matches("^[0-9]+(\\\\.[0-9]+){1,3}$")) { publish("Не удалось распознать версию Lampac; оставлена текущая версия."); return; }
         if (latest.isEmpty() || compareVersions(latest, installed) <= 0) {
             publish("Lampac актуален • " + (latest.isEmpty() ? LAMPAC_VERSION : latest));
@@ -311,13 +317,13 @@ public final class LampacRuntimeService extends Service {
 
     /**
      * Experimental ARMHF native TLS client for Aladin. The upstream native patch is
-     * pinned to Lampac 1.93.0; the legacy resolver remains in the module as fallback.
+     * pinned to Lampac 1.93.2; the legacy resolver remains in the module as fallback.
      * Native download/installation is best-effort and must never prevent Lampac startup.
      */
     private void installAladinPatch(ProjectorProotHost host, ProotLauncher launcher) {
         String installedVersion = getSharedPreferences("lampac_haku", MODE_PRIVATE)
                 .getString("lampac_version", LAMPAC_VERSION);
-        if (!"1.93.0".equals(installedVersion)) {
+        if (!LAMPAC_VERSION.equals(installedVersion)) {
             publish("Патч Aladin пропущен: требуется Lampac 1.93.0; используется штатный модуль.");
             return;
         }
