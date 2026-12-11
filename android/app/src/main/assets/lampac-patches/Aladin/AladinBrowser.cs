@@ -19,18 +19,34 @@ internal enum AladinRequestKind
 /// </summary>
 internal sealed class AladinBrowser
 {
-    public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
+    // Matched to the most recent public Aladin player capture (2026-11-27..12-01).
+    // Curl TLS impersonation still uses the closest available Chrome 133a profile.
+    public const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
 
-    const string SecChUa = "\"Not(A:Brand\";v=\"99\", \"Google Chrome\";v=\"133\", \"Chromium\";v=\"133\"";
+    const string SecChUa = "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"";
     const string AcceptLanguage = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
     const string AcceptEncoding = "gzip, deflate, br, zstd";
 
     readonly ModuleConf _init;
+    readonly string _sessionHost;
 
-    public AladinBrowser(ModuleConf init)
+    public AladinBrowser(ModuleConf init, string linkHost)
     {
         _init = init;
+        _sessionHost = new Uri(linkHost).Host;
         SessionId = Guid.NewGuid().ToString("N");
+    }
+
+    bool IsSessionHost(string url)
+    {
+        try
+        {
+            return string.Equals(new Uri(url).Host, _sessionHost, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public string SessionId { get; }
@@ -53,7 +69,8 @@ internal sealed class AladinBrowser
             RequestBody = body,
             Headers = headers,
             HeaderOrder = order,
-            SessionId = SessionId,
+            // Never send player cookies to a third-party CDN hostname.
+            SessionId = IsSessionHost(url) ? SessionId : null,
             FollowRedirects = true,
             TimeoutMilliseconds = timeoutMilliseconds,
             IsByteResponse = false,
@@ -81,7 +98,8 @@ internal sealed class AladinBrowser
                 RequestMethod = "GET",
                 Headers = headers,
                 HeaderOrder = order,
-                SessionId = SessionId,
+                // Never send player cookies to a third-party CDN hostname.
+                SessionId = IsSessionHost(url) ? SessionId : null,
                 FollowRedirects = true,
                 TimeoutMilliseconds = 30000,
                 IsByteResponse = true,
@@ -104,6 +122,9 @@ internal sealed class AladinBrowser
     {
         try
         {
+            if (!IsSessionHost(url))
+                return null;
+
             var cookies = CurlClient.GetCookies(SessionId, url);
             if (cookies == null || cookies.Count == 0)
                 return null;
@@ -131,6 +152,8 @@ internal sealed class AladinBrowser
     public CurlWebSocket WebSocket(string url, string origin, string cookie)
     {
         var headers = BuildHeaders(AladinRequestKind.Ws, null, origin, null);
+        if (!IsSessionHost(url))
+            cookie = null;
         if (!string.IsNullOrEmpty(cookie))
             headers["cookie"] = cookie;
 
@@ -152,7 +175,7 @@ internal sealed class AladinBrowser
 
         headers["sec-ch-ua"] = SecChUa;
         headers["sec-ch-ua-mobile"] = "?0";
-        headers["sec-ch-ua-platform"] = "\"Windows\"";
+        headers["sec-ch-ua-platform"] = "\"Linux\"";
 
         switch (kind)
         {
