@@ -276,6 +276,74 @@ internal static class AladinNative
                 "Aladin native response: POST BNSI, host {Host}, HTTP {Status}",
                 new Uri(host).Host, bnsi.Status);
 
+            JObject payload = null;
+            Dictionary<string, Dictionary<string, List<string>>> voices = null;
+            string defaultLabel = null;
+
+            void ParseBnsIResponse()
+            {
+                payload = JObject.Parse(bnsi.Body ?? "{}");
+                var collected = CollectVoices(payload["hlsSource"] as JArray);
+                voices = collected.Item1;
+                defaultLabel = collected.Item2;
+            }
+
+            if (bnsi.Status == 200)
+            {
+                try { ParseBnsIResponse(); }
+                catch (Exception ex)
+                {
+                    Diagnostic($"BNSI_JSON_INVALID host={new Uri(host).Host}");
+                    Serilog.Log.Warning(ex, "Aladin native BNSI JSON parse failed for {Host}", new Uri(host).Host);
+                }
+            }
+
+            // The provider's player bundle can change its Borth transform independently
+            // of the HTTP/TLS layer. Retry once using the transform extracted from the
+            // actual player JS before abandoning this host.
+            if (bnsi.Status != 200 || voices == null || voices.Count == 0)
+            {
+                try
+                {
+                    string dynamicBorth = AladinBorth.ComputeFromHtmlAsync(
+                        html, viewporti, host, playerUrl, init.fingerprintHash).GetAwaiter().GetResult();
+
+                    if (!string.IsNullOrEmpty(dynamicBorth) &&
+                        !string.Equals(dynamicBorth, borth, StringComparison.Ordinal))
+                    {
+                        Diagnostic($"BNSI_DYNAMIC_BORTH_RETRY host={new Uri(host).Host}");
+                        bnsi = browser.Send(
+                            "POST",
+                            $"{host}/bnsi/movies/{actId}",
+                            body,
+                            AladinRequestKind.Xhr,
+                            referer: playerUrl,
+                            origin: host,
+                            timeoutMilliseconds: 12000,
+                            edgeHash: null,
+                            borth: dynamicBorth);
+
+                        Diagnostic($"BNSI_DYNAMIC_HTTP status={bnsi.Status} host={new Uri(host).Host}");
+                        payload = null;
+                        voices = null;
+                        defaultLabel = null;
+                        if (bnsi.Status == 200)
+                        {
+                            try { ParseBnsIResponse(); }
+                            catch (Exception ex)
+                            {
+                                Diagnostic($"BNSI_DYNAMIC_JSON_INVALID host={new Uri(host).Host}");
+                                Serilog.Log.Warning(ex, "Aladin dynamic BNSI JSON parse failed for {Host}", new Uri(host).Host);
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Serilog.Log.Warning(ex, "Aladin dynamic Borth retry failed for {Host}", new Uri(host).Host);
+                }
+            }
+
             if (bnsi.Status != 200)
             {
                 Diagnostic($"BNSI_REJECT host={new Uri(host).Host} status={bnsi.Status}");
@@ -289,19 +357,9 @@ internal static class AladinNative
                 continue;
             }
 
-            JObject payload;
-            try
+            if (voices == null || voices.Count == 0)
             {
-                payload = JObject.Parse(bnsi.Body ?? "{}");
-            }
-            catch
-            {
-                continue;
-            }
-
-            var (voices, defaultLabel) = CollectVoices(payload["hlsSource"] as JArray);
-            if (voices.Count == 0)
-            {
+                Diagnostic($"BNSI_NO_PLAYABLE_VOICES host={new Uri(host).Host}");
                 Serilog.Log.Warning(
                     "Aladin native BNSI returned HTTP 200 but no playable HLS voices: host {Host}, act {ActId}",
                     new Uri(host).Host, actId);
