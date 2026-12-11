@@ -643,7 +643,7 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
 
         string playerUrl = pUri.ToString();
         const string userAgent = AladinBrowser.UserAgent;
-        const string secChUa = "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"";
+        const string secChUa = AladinBrowser.SecChUa;
         var playerHeaders = HeadersModel.Init(
             ("User-Agent", userAgent),
             ("Referer", init.referer ?? $"{linkHost}/"),
