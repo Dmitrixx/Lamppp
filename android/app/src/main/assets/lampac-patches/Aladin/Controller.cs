@@ -649,7 +649,7 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
             ("Referer", init.referer ?? $"{linkHost}/"),
             ("sec-ch-ua", secChUa),
             ("sec-ch-ua-mobile", "?0"),
-            ("sec-ch-ua-platform", "\"Linux\""),
+            ("sec-ch-ua-platform", "\"macOS\""),
             ("Accept-Language", string.IsNullOrWhiteSpace(init.acceptLanguage) ? "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7" : init.acceptLanguage),
             ("Upgrade-Insecure-Requests", "1")
         );
