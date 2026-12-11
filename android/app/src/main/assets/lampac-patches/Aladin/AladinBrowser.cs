@@ -9,6 +9,8 @@ internal enum AladinRequestKind
 {
     Page,
     Xhr,
+    Guard,
+    GuardPost,
     Media,
     Ws
 }
@@ -192,6 +194,15 @@ internal sealed class AladinBrowser
                 headers["upgrade-insecure-requests"] = "1";
                 break;
 
+            case AladinRequestKind.Guard:
+            case AladinRequestKind.GuardPost:
+                headers["accept"] = "application/json, text/plain, */*";
+                headers["x-requested-with"] = "XMLHttpRequest";
+                headers["sec-fetch-dest"] = "empty";
+                headers["sec-fetch-mode"] = "cors";
+                headers["sec-fetch-site"] = "same-origin";
+                break;
+
             case AladinRequestKind.Media:
                 headers["accept"] = "*/*";
                 headers["sec-fetch-dest"] = "empty";
@@ -235,6 +246,10 @@ internal sealed class AladinBrowser
             headers["x-requested-with"] = "XMLHttpRequest";
             headers["content-type"] = "application/x-www-form-urlencoded; charset=UTF-8";
         }
+        else if (kind == AladinRequestKind.GuardPost)
+        {
+            headers["content-type"] = "application/json; charset=UTF-8";
+        }
 
         if (kind == AladinRequestKind.Media)
         {
@@ -265,6 +280,20 @@ internal sealed class AladinBrowser
                 "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
                 "origin", "referer", "accept-encoding", "accept-language",
                 "priority", "user-agent", "authorizations", "accepts-controls"
+            ],
+            AladinRequestKind.Guard =>
+            [
+                "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+                "accept", "x-requested-with", "user-agent", "origin",
+                "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
+                "referer", "accept-encoding", "accept-language"
+            ],
+            AladinRequestKind.GuardPost =>
+            [
+                "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+                "accept", "x-requested-with", "user-agent", "origin",
+                "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
+                "referer", "accept-encoding", "accept-language", "content-type"
             ],
             AladinRequestKind.Ws =>
             [
