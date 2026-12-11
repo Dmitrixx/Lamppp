@@ -483,7 +483,7 @@ public class AladinController : BaseOnlineController<ModuleConf>
         var streamHeaders = HeadersModel.Init(
             ("Origin", streamOrigin),
             ("Referer", streamOrigin + "/"),
-            ("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+            ("User-Agent", AladinBrowser.UserAgent)
         );
         if (!string.IsNullOrEmpty(edgeHash))
             streamHeaders.Add(new HeadersModel("Accepts-Controls", edgeHash));
@@ -671,49 +671,8 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
         {
             string rawJson = flMatch.Groups[1].Value;
             var fl = Newtonsoft.Json.Linq.JObject.Parse(rawJson);
-
-            if (s <= 0 || e <= 0)
-            {
-                if (fl["active"]?["id"] != null)
-                    actId = fl["active"]["id"].ToString();
-            }
-
-            if (fl["all"] != null && !string.IsNullOrEmpty(t))
-            {
-                string trKey = "t" + t;
-                if (s > 0 && e > 0)
-                {
-                    var epToken = fl["all"]?[s.ToString()]?[e.ToString()]?[trKey];
-                    if (epToken?["id"] != null)
-                        actId = epToken["id"].ToString();
-                }
-                else
-                {
-                    var theatrical = fl["all"]?["theatrical"]?[trKey];
-                    if (theatrical is Newtonsoft.Json.Linq.JObject thObj)
-                    {
-                        foreach (var prop in thObj.Properties())
-                        {
-                            if (prop.Value?["id"] != null)
-                            {
-                                actId = prop.Value["id"].ToString();
-                                break;
-                            }
-                        }
-                    }
-                    if (actId == null && fl["all"]?["directors"]?[trKey] is Newtonsoft.Json.Linq.JObject dirObj)
-                    {
-                        foreach (var prop in dirObj.Properties())
-                        {
-                            if (prop.Value?["id"] != null)
-                            {
-                                actId = prop.Value["id"].ToString();
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
+            int selectedTranslation = int.TryParse(t, out int parsedTranslation) ? parsedTranslation : 0;
+            actId = AladinNative.ActIdFor(fl, selectedTranslation, s, e);
         }
         catch (Exception ex)
         {
