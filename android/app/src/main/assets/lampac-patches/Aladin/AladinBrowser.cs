@@ -206,7 +206,6 @@ internal sealed class AladinBrowser
             case AladinRequestKind.Guard:
             case AladinRequestKind.GuardPost:
                 headers["accept"] = "application/json, text/plain, */*";
-                headers["x-requested-with"] = "XMLHttpRequest";
                 headers["sec-fetch-dest"] = "empty";
                 headers["sec-fetch-mode"] = "cors";
                 headers["sec-fetch-site"] = "same-origin";
@@ -307,7 +306,7 @@ internal sealed class AladinBrowser
             AladinRequestKind.GuardPost =>
             [
                 "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
-                "accept", "x-requested-with", "user-agent", "origin",
+                "accept", "user-agent", "origin",
                 "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
                 "referer", "accept-encoding", "accept-language", "content-type"
             ],
