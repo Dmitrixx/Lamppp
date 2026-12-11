@@ -22,8 +22,8 @@ internal enum AladinRequestKind
 /// </summary>
 internal sealed class AladinBrowser
 {
-    // Matched to the most recent public Aladin player capture (2026-11-27..12-01).
-    // Curl TLS impersonation still uses the closest available Chrome 154 profile.
+    // The public capture used Chrome 158, while curl-impersonate 2.4.2
+    // currently provides Chrome 154. Keep UA and Sec-CH aligned with TLS.
     public const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
 
     public const string SecChUa = "\"Chromium\";v=\"154\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"154\"";
