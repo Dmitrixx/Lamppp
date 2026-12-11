@@ -326,9 +326,9 @@ public final class LampacRuntimeService extends Service {
      */
     private void installAladinPatch(ProjectorProotHost host, ProotLauncher launcher) {
         String installedVersion = getSharedPreferences("lampac_haku", MODE_PRIVATE)
-                .getString("lampac_version", LAMPAC_VERSION);
+                .getString("lampac_version", "0.0.0");
         if (!LAMPAC_VERSION.equals(installedVersion)) {
-            publish("Патч Aladin пропущен: требуется Lampac 1.93.0; используется штатный модуль.");
+            publish("Патч Aladin пропущен: требуется Lampac " + LAMPAC_VERSION + "; используется штатный модуль.");
             return;
         }
         if (!host.isArm32Process()) {
