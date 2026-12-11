@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -234,7 +235,7 @@ public static class AladinBorth
             // Fall back to compiled static implementation
         }
 
-        return Compute(viewporti);
+        return Compute(viewporti, fingerprintHash);
     }
 
     private static string ExtractRunnerFromJs(string appJs)
