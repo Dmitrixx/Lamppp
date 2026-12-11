@@ -51,8 +51,13 @@ internal sealed class AladinBrowser
 
     public string SessionId { get; }
 
-    public CurlResponse Get(string url, AladinRequestKind kind, string referer = null, string origin = null)
-        => Send("GET", url, null, kind, referer, origin, 12000);
+    public CurlResponse Get(
+        string url,
+        AladinRequestKind kind,
+        string referer = null,
+        string origin = null,
+        int timeoutMilliseconds = 12000)
+        => Send("GET", url, null, kind, referer, origin, timeoutMilliseconds);
 
     public CurlResponse Send(string method, string url, string body, AladinRequestKind kind, string referer, string origin, int timeoutMilliseconds, string edgeHash = null, string borth = null)
     {
