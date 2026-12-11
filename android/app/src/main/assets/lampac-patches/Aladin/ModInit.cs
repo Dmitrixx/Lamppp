@@ -56,14 +56,14 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             rch_access = "apk,cors,web",
             stream_access = "apk,cors,web",
 
-            tlsProfile = "chrome_133",
+            tlsProfile = "chrome_154",
             // Public constant from the player bundle; can be overridden in init.conf.
             authorizations = "Bearer pXzvbyDGLYyB6VkwsWZDv3iMKZtsXNzpzRyxZUcsKHXxsSeaYakbo3hw9mBFRc5VQTpqAX6BW8aDEqyLaHYcXSQiV6KHYTVTK6MYR"
                 + "phNAy5sBjtrevqkDzKmLqNdfMZGEU9NELjmtKfZy3RNGzCd767sNh1mXEj4tCcvqndHtzmwAbZNkhm4ghDEasodotMBewypNQ56uotJAQGX11cs"
                 + "feRfBAPk8DcUWWkkqzxca8vbnEw12vUFbBzT6hz8ZB3F3dzUhUXoL2cr1WM1bXQArRCS1MUNMz3X5WDMMQoZKxj2AMTRqp7QQX4dDB9B7VzEZT"
                 + "myFULhm1AcHHMkoMvSVvKYoBoAKLycYAgMHeD4ECJcGEAGpnkJhrV57zQ7",
-            // Stable fingerprint for this implementation; must stay constant
-            // for the whole stream.
+            // Fallback only. The Borth prefix is refreshed from the provider's
+            // /sarn -> /vorf challenge for each host before BNSI is called.
             fingerprintHash = "de80f4dfcbc8eb0d394107a7255229002170b9fb2950a014af8dc3c313853aac",
             referer = "https://kinogo.media/",
             acceptLanguage = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
