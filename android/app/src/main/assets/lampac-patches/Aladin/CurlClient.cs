@@ -17,7 +17,7 @@ namespace Aladin;
 /// </summary>
 internal static class CurlClient
 {
-    const string DefaultProfile = "chrome_133";
+    const string DefaultProfile = "chrome_154";
 
     static readonly object _sync = new();
     static readonly ConcurrentDictionary<IntPtr, CurlExchange> _exchanges = new();
@@ -508,7 +508,8 @@ internal static class CurlClient
             "chrome150" => "chrome150",
             "chrome151" => "chrome151",
             "chrome152" => "chrome152",
-            _ => "chrome133a"
+            "chrome154" => "chrome154",
+            _ => "chrome154"
         };
     }
 
