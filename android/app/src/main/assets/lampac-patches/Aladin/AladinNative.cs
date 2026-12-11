@@ -1068,7 +1068,10 @@ internal sealed class NativeWsSession
         while (!_closed && attempt < maxAttempts)
         {
             if (attempt > 0)
+            {
+                AladinNative.Diagnostic($"WS_RECONNECT attempt={attempt + 1}/{maxAttempts}");
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt - 1), 30)), _cts.Token);
+            }
 
             if (DateTime.UtcNow - _lastActive > TimeSpan.FromHours(1))
             {
@@ -1088,6 +1091,7 @@ internal sealed class NativeWsSession
             }
             catch (Exception ex)
             {
+                AladinNative.Diagnostic($"WS_CONNECT_FAILED error={ex.GetType().Name}");
                 if (ContainsCloseCode(ex.Message))
                 {
                     _closed = true;
@@ -1107,6 +1111,7 @@ internal sealed class NativeWsSession
 
         string cookie = _browser.CookieHeader(_stream.LinkHost);
 
+        AladinNative.Diagnostic($"WS_CONNECT_START host={new Uri(_stream.LinkHost).Host}");
         await AladinNative.WsGate.WaitAsync(_cts.Token);
         try
         {
@@ -1117,8 +1122,12 @@ internal sealed class NativeWsSession
             AladinNative.WsGate.Release();
         }
 
-        string now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+        AladinNative.Diagnostic($"WS_CONNECTED host={new Uri(_stream.LinkHost).Host}");
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         Write($"{{\"type\":\"playback_start\",\"current_time\":0,\"resolution\":\"1080\",\"track_id\":\"1\",\"speed\":1,\"subtitle\":-1,\"ts\":{now}}}");
+        // The original provider session sends both playback_start and init.
+        // Omitting init can leave the socket open without returning edge_hash.
+        Write($"{{\"type\":\"init\",\"current_time\":0,\"resolution\":\"1080\",\"track_id\":\"1\",\"speed\":1,\"subtitle\":-1,\"ts\":{now + 1}}}");
 
         var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         var heartbeat = Task.Run(() => HeartbeatAsync(heartbeatCts.Token));
@@ -1145,6 +1154,7 @@ internal sealed class NativeWsSession
                     EdgeHash = edge.Groups[1].Value;
                     _stream.CdnEdge = EdgeHash;
                     _edgeReady.Set();
+                    AladinNative.Diagnostic($"WS_EDGE_RECEIVED host={new Uri(_stream.LinkHost).Host} length={EdgeHash.Length}");
 
                     var ttl = Regex.Match(read.Data, "\"ttl\"\\s*:\\s*(\\d+)");
                     if (ttl.Success && int.TryParse(ttl.Groups[1].Value, out int seconds) && seconds > 0)
