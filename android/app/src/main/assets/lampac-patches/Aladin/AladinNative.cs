@@ -308,7 +308,7 @@ internal static class AladinNative
             void ParseBnsIResponse()
             {
                 payload = JObject.Parse(bnsi.Body ?? "{}");
-                var collected = CollectVoices(payload["hlsSource"] as JArray);
+                var collected = CollectVoices(payload["hlsSource"] as JArray, init.reserve);
                 voices = collected.Item1;
                 defaultLabel = collected.Item2;
             }
@@ -859,7 +859,7 @@ internal static class AladinNative
         return string.IsNullOrEmpty(activeId) ? null : activeId;
     }
 
-    static (Dictionary<string, Dictionary<string, List<string>>>, string) CollectVoices(JArray hlsSources)
+    static (Dictionary<string, Dictionary<string, List<string>>>, string) CollectVoices(JArray hlsSources, bool includeReserve)
     {
         var voices = new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.OrdinalIgnoreCase);
         string defaultLabel = null;
@@ -880,6 +880,7 @@ internal static class AladinNative
             if (qualityObject == null || qualityObject.Count == 0)
                 continue;
 
+            var reserveObject = includeReserve ? source["reserve"] as JObject : null;
             var qualities = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var property in qualityObject.Properties())
             {
@@ -895,6 +896,17 @@ internal static class AladinNative
 
                 if (mirrors.Count == 0)
                     mirrors.Add(value.Trim());
+
+                string reserveValue = reserveObject?[property.Name]?.ToString();
+                if (!string.IsNullOrWhiteSpace(reserveValue))
+                {
+                    foreach (string reserve in reserveValue.Split([" or "], StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(x => x.Trim()).Where(x => x.Length > 0))
+                    {
+                        if (!mirrors.Contains(reserve, StringComparer.OrdinalIgnoreCase))
+                            mirrors.Add(reserve);
+                    }
+                }
 
                 qualities[property.Name] = mirrors;
             }
