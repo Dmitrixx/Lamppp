@@ -153,7 +153,8 @@ public static class AladinBorth
         string viewporti,
         string linkHost,
         string referer = null,
-        string fingerprintHash = null)
+        string fingerprintHash = null,
+        AladinBrowser browser = null)
     {
         if (string.IsNullOrEmpty(playerHtml) || string.IsNullOrEmpty(viewporti))
             return Compute(viewporti, fingerprintHash);
@@ -198,22 +199,43 @@ public static class AladinBorth
 
                 if (!_scriptRunnerCache.TryGetValue(scriptUrl, out runnerCode))
                 {
-                    using var req = new HttpRequestMessage(HttpMethod.Get, scriptUrl);
-                    req.Headers.Add("User-Agent", AladinBrowser.UserAgent);
-                    req.Headers.Add("Referer", string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer);
-                    req.Headers.Add("sec-ch-ua", AladinBrowser.SecChUa);
-                    req.Headers.Add("sec-ch-ua-mobile", "?0");
-                    req.Headers.Add("sec-ch-ua-platform", "\"Linux\"");
-                    req.Headers.Add("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
-
-                    using var resp = await _httpClient.SendAsync(req);
-                    if (!resp.IsSuccessStatusCode)
+                    string jsContent;
+                    if (browser != null && CurlClient.IsAvailable)
                     {
-                        runnerCode = null;
-                        continue;
-                    }
+                        var scriptResponse = await Task.Run(() => browser.Get(
+                            scriptUrl,
+                            AladinRequestKind.Script,
+                            string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer,
+                            linkHost,
+                            10000)).ConfigureAwait(false);
 
-                    string jsContent = await resp.Content.ReadAsStringAsync();
+                        if (scriptResponse.Status != 200 || string.IsNullOrEmpty(scriptResponse.Body))
+                        {
+                            runnerCode = null;
+                            continue;
+                        }
+
+                        jsContent = scriptResponse.Body;
+                    }
+                    else
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Get, scriptUrl);
+                        req.Headers.Add("User-Agent", AladinBrowser.UserAgent);
+                        req.Headers.Add("Referer", string.IsNullOrWhiteSpace(referer) ? $"{linkHost.TrimEnd('/')}/" : referer);
+                        req.Headers.Add("sec-ch-ua", AladinBrowser.SecChUa);
+                        req.Headers.Add("sec-ch-ua-mobile", "?0");
+                        req.Headers.Add("sec-ch-ua-platform", "\"Linux\"");
+                        req.Headers.Add("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
+
+                        using var resp = await _httpClient.SendAsync(req);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            runnerCode = null;
+                            continue;
+                        }
+
+                        jsContent = await resp.Content.ReadAsStringAsync();
+                    }
                     runnerCode = ExtractRunnerFromJs(jsContent);
                     if (!string.IsNullOrEmpty(runnerCode))
                         _scriptRunnerCache.TryAdd(scriptUrl, runnerCode);
