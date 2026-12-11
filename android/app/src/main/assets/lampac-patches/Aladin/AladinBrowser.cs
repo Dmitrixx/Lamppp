@@ -22,10 +22,10 @@ internal enum AladinRequestKind
 internal sealed class AladinBrowser
 {
     // Matched to the most recent public Aladin player capture (2026-11-27..12-01).
-    // Curl TLS impersonation still uses the closest available Chrome 133a profile.
-    public const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+    // Curl TLS impersonation still uses the closest available Chrome 154 profile.
+    public const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
 
-    const string SecChUa = "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"";
+    public const string SecChUa = "\"Chromium\";v=\"154\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"154\"";
     const string AcceptLanguage = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
     const string AcceptEncoding = "gzip, deflate, br, zstd";
 
