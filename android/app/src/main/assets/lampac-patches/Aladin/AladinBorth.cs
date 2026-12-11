@@ -190,6 +190,7 @@ public static class AladinBorth
                 .Take(4)
                 .ToList();
 
+            AladinNative.Diagnostic($"BORTH_SCRIPT_COUNT count={scriptPaths.Count} host={new Uri(linkHost).Host}");
             string runnerCode = null;
             foreach (string scriptPath in scriptPaths)
             {
@@ -211,6 +212,7 @@ public static class AladinBorth
 
                         if (scriptResponse.Status != 200 || string.IsNullOrEmpty(scriptResponse.Body))
                         {
+                            AladinNative.Diagnostic($"BORTH_SCRIPT_HTTP status={scriptResponse.Status} index={scriptPaths.IndexOf(scriptPath) + 1}");
                             runnerCode = null;
                             continue;
                         }
@@ -238,7 +240,10 @@ public static class AladinBorth
                     }
                     runnerCode = ExtractRunnerFromJs(jsContent);
                     if (!string.IsNullOrEmpty(runnerCode))
+                    {
                         _scriptRunnerCache.TryAdd(scriptUrl, runnerCode);
+                        AladinNative.Diagnostic($"BORTH_SCRIPT_MATCH index={scriptPaths.IndexOf(scriptPath) + 1}");
+                    }
                 }
 
                 if (!string.IsNullOrEmpty(runnerCode))
@@ -249,7 +254,10 @@ public static class AladinBorth
             {
                 string transformed = ExecuteRunnerWithJint(runnerCode, viewporti);
                 if (!string.IsNullOrEmpty(transformed))
+                {
+                    AladinNative.Diagnostic($"BORTH_DYNAMIC_READY length={transformed.Length}");
                     return FormatBorth(transformed, fingerprintHash);
+                }
             }
         }
         catch
