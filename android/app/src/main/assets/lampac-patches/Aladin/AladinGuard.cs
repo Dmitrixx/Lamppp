@@ -246,7 +246,7 @@ public sealed class AladinGuard
         request.Headers.TryAddWithoutValidation("sec-fetch-dest", "empty");
     }
 
-    private static bool IsFingerprintHash(string value)
+    public static bool IsFingerprintHash(string value)
         => !string.IsNullOrEmpty(value) && Regex.IsMatch(value, "^[0-9a-fA-F]{64}$");
 
     private static string Sha256Hex(string value)
