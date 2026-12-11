@@ -201,8 +201,12 @@ public final class LampacRuntimeService extends Service {
 
     private void updateLampacIfNeeded(ProjectorProotHost host, ProotLauncher launcher, boolean force) throws Exception {
         long now = System.currentTimeMillis();
-        long last = getSharedPreferences("lampac_haku", MODE_PRIVATE).getLong("lampac_update_check", 0L);
-        if (!force && now - last < UPDATE_CHECK_INTERVAL) return;
+        android.content.SharedPreferences preferences = getSharedPreferences("lampac_haku", MODE_PRIVATE);
+        long last = preferences.getLong("lampac_update_check", 0L);
+        String savedVersion = preferences.getString("lampac_version", "");
+        // An unknown installed version is never trusted solely because the last
+        // update check was recent: the Aladin overlay is pinned to a known base.
+        if (!force && !savedVersion.isEmpty() && now - last < UPDATE_CHECK_INTERVAL) return;
         publish("Проверяем новую версию Lampac…");
         JSONObject release;
         HttpURLConnection connection = null;
