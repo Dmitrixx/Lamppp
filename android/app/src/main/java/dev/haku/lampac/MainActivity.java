@@ -473,8 +473,10 @@ public class MainActivity extends Activity {
     private void exportLampacLog() {
         java.io.File log = new java.io.File(getFilesDir(), "lampac.log");
         java.io.File backup = new java.io.File(getFilesDir(), "lampac.log.1");
-        java.io.File aladinLog = new java.io.File(new ProjectorProotHost(this).cacheDir, "aladin-diagnostics.log");
-        if (!log.isFile() && !backup.isFile() && !aladinLog.isFile()) {
+        ProjectorProotHost diagnosticHost = new ProjectorProotHost(this);
+        java.io.File aladinCacheLog = new java.io.File(diagnosticHost.cacheDir, "aladin-diagnostics.log");
+        java.io.File aladinRootfsLog = new java.io.File(diagnosticHost.rootfsDir, "tmp/aladin-diagnostics.log");
+        if (!log.isFile() && !backup.isFile() && !aladinCacheLog.isFile() && !aladinRootfsLog.isFile()) {
             Toast.makeText(this, "Журнал пока пуст. Запустите Lampac и повторите запрос, затем экспортируйте журнал.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -543,10 +545,27 @@ public class MainActivity extends Activity {
                 int count;
                 while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
             }
-            java.io.File aladinLog = new java.io.File(new ProjectorProotHost(this).cacheDir, "aladin-diagnostics.log");
-            if (aladinLog.isFile()) {
-                output.write("\n\n===== ALADIN DIAGNOSTICS (tokens/cookies are not recorded) =====\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                try (InputStream input = new java.io.FileInputStream(aladinLog)) {
+            ProjectorProotHost diagnosticHost = new ProjectorProotHost(this);
+            java.io.File[] aladinLogs = {
+                    new java.io.File(diagnosticHost.cacheDir, "aladin-diagnostics.log"),
+                    new java.io.File(diagnosticHost.rootfsDir, "tmp/aladin-diagnostics.log")
+            };
+            String[] aladinLabels = {"ANDROID_CACHE_TMP", "DEBIAN_ROOTFS_TMP"};
+            output.write("\n\n===== ALADIN DIAGNOSTICS FILE STATUS =====\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            for (int i = 0; i < aladinLogs.length; i++) {
+                java.io.File file = aladinLogs[i];
+                String status = aladinLabels[i] + " exists=" + file.isFile()
+                        + " bytes=" + (file.isFile() ? file.length() : 0)
+                        + " modified=" + (file.isFile() ? file.lastModified() : 0)
+                        + System.lineSeparator();
+                output.write(status.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            for (int i = 0; i < aladinLogs.length; i++) {
+                java.io.File file = aladinLogs[i];
+                if (!file.isFile()) continue;
+                output.write(("\n===== ALADIN DIAGNOSTICS " + aladinLabels[i]
+                        + " (tokens/cookies are not recorded) =====\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                try (InputStream input = new java.io.FileInputStream(file)) {
                     int count;
                     while ((count = input.read(buffer)) != -1) if (count > 0) output.write(buffer, 0, count);
                 }
