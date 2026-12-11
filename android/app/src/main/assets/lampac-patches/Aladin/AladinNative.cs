@@ -277,7 +277,6 @@ internal static class AladinNative
                 // Sending an empty value can make the balancer reject an otherwise
                 // valid episode/voice combination.
                 .Append("&audio=").Append(translation > 0 ? translation.ToString() : "66")
-                .Append("&subtitle=")
                 .ToString();
 
             Diagnostic($"BNSI_POST host={new Uri(host).Host} act={actId} translation={translation} season={season} episode={episode}");
