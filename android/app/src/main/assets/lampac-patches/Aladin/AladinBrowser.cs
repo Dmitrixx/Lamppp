@@ -231,7 +231,8 @@ internal sealed class AladinBrowser
                 break;
 
             default:
-                headers["accept"] = "*/*";
+                // The player uses the XHR JSON accept header for the BNSI resolver.
+                headers["accept"] = "application/json, text/plain, */*";
                 headers["sec-fetch-dest"] = "empty";
                 headers["sec-fetch-mode"] = "cors";
                 headers["sec-fetch-site"] = "same-origin";
