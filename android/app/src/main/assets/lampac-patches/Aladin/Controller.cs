@@ -797,7 +797,7 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
         );
 
         string audioParam = string.IsNullOrEmpty(t) ? "66" : t;
-        string postData = $"token={Uri.EscapeDataString(token)}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={Uri.EscapeDataString(audioParam)}&subtitle=";
+        string postData = $"token={Uri.EscapeDataString(token)}&av1={(init.m4s ? "true" : "false")}&autoplay=0&audio={Uri.EscapeDataString(audioParam)}";
 
         AladinNative.Diagnostic($"LEGACY_BNSI_POST host={new Uri(linkHost).Host} act={actId} translation={t} season={s} episode={e}");
         var bnsiResp = await httpHydra.Post<BnsiResponse>(postUrl, postData, safety: true, addheaders: bnsiHeaders);
