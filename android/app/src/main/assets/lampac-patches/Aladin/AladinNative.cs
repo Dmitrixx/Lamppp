@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -118,7 +119,7 @@ internal static class AladinNative
 
         try
         {
-            var stream = await task.WaitAsync(TimeSpan.FromSeconds(Math.Max(1, init.resolveTimeout)));
+            var stream = await task;
             if (stream != null)
             {
                 _resolved[cacheKey] = (stream, DateTime.UtcNow);
@@ -143,7 +144,10 @@ internal static class AladinNative
         }
         finally
         {
-            _inflight.TryRemove(cacheKey, out _);
+            // Remove only this exact task. Never detach a still-running worker or
+            // accidentally remove a newer retry registered for the same key.
+            ((ICollection<KeyValuePair<string, Task<NativeStream>>>)_inflight)
+                .Remove(new KeyValuePair<string, Task<NativeStream>>(cacheKey, task));
         }
     }
 
@@ -173,28 +177,35 @@ internal static class AladinNative
         int episode,
         string preferHost)
     {
-        var browser = new AladinBrowser(init);
         var hosts = HostPool(init, preferHost);
+        var elapsed = Stopwatch.StartNew();
+        int resolveBudget = Math.Clamp(init.resolveTimeout, 20, 150);
+        int pageAttempts = Math.Clamp(init.httpRetries, 1, 2);
 
         foreach (string host in hosts)
         {
+            if (elapsed.Elapsed >= TimeSpan.FromSeconds(resolveBudget))
+                break;
             if (IsDead(host))
                 continue;
 
             try
             {
+            // Each mirror gets an isolated cookie jar. The previous implementation
+            // reused one jar across unrelated hosts.
+            var browser = new AladinBrowser(init, host);
             string playerUrl = BuildPlayerUrl(host, init, tokenMovie, kinopoiskId, imdbId, translation, season, episode);
             string html = null;
             string viewporti = null;
             JObject fileList = null;
 
-            for (int attempt = 0; attempt < Math.Max(1, init.httpRetries); attempt++)
+            for (int attempt = 0; attempt < pageAttempts; attempt++)
             {
                 Serilog.Log.Information(
                     "Aladin native request: GET player page, host {Host}, attempt {Attempt}/{Attempts}, TLS profile {Profile}",
                     new Uri(host).Host, attempt + 1, Math.Max(1, init.httpRetries), CurlClient.Profile);
                 Diagnostic($"PLAYER_GET host={new Uri(host).Host} attempt={attempt + 1}");
-                var page = browser.Get(playerUrl, AladinRequestKind.Page, init.referer);
+                var page = browser.Get(playerUrl, AladinRequestKind.Page, init.referer, timeoutMilliseconds: 8000);
                 Diagnostic($"PLAYER_HTTP status={page.Status} host={new Uri(host).Host}");
                 Serilog.Log.Information(
                     "Aladin native response: GET player page, host {Host}, HTTP {Status}",
@@ -208,7 +219,8 @@ internal static class AladinNative
                         break;
                 }
 
-                Thread.Sleep(400 * (attempt + 1));
+                if (attempt + 1 < pageAttempts && elapsed.Elapsed < TimeSpan.FromSeconds(resolveBudget))
+                    Thread.Sleep(250 * (attempt + 1));
             }
 
             if (string.IsNullOrEmpty(viewporti))
@@ -234,7 +246,7 @@ internal static class AladinNative
 
             string body = new StringBuilder()
                 .Append("token=").Append(Uri.EscapeDataString(init.token ?? ""))
-                .Append("&av1=true")
+                .Append("&av1=").Append(init.m4s ? "true" : "false")
                 .Append("&autoplay=0")
                 // The player sends the selected voice ID as audio=<translation>.
                 // Sending an empty value can make the balancer reject an otherwise
@@ -255,7 +267,7 @@ internal static class AladinNative
                 AladinRequestKind.Xhr,
                 referer: playerUrl,
                 origin: host,
-                timeoutMilliseconds: 15000,
+                timeoutMilliseconds: 12000,
                 edgeHash: null,
                 borth: borth);
 
@@ -266,6 +278,7 @@ internal static class AladinNative
 
             if (bnsi.Status != 200)
             {
+                Diagnostic($"BNSI_REJECT host={new Uri(host).Host} status={bnsi.Status}");
                 Serilog.Log.Warning(
                     "Aladin native BNSI returned HTTP {Status} for {Host}, act {ActId}, translation {Translation}, season {Season}, episode {Episode}",
                     bnsi.Status, host, actId, translation, season, episode);
@@ -612,29 +625,27 @@ internal static class AladinNative
         int season,
         int episode)
     {
-        var sb = new StringBuilder(host).Append("/?token=").Append(Uri.EscapeDataString(init.token ?? ""));
+        var sb = new StringBuilder(host).Append("/");
 
         if (!string.IsNullOrEmpty(tokenMovie))
-        {
-            sb.Append("&token_movie=").Append(Uri.EscapeDataString(tokenMovie));
-            if (translation > 0)
-                sb.Append("&translation=").Append(translation);
-            if (season > 0)
-                sb.Append("&season=").Append(season);
-            if (episode > 0)
-                sb.Append("&episode=").Append(episode);
-        }
+            sb.Append("?token_movie=").Append(Uri.EscapeDataString(tokenMovie));
         else if (kinopoiskId > 0)
-        {
-            sb.Append("&kp=").Append(kinopoiskId);
-            if (translation > 0)
-                sb.Append("&translation=").Append(translation);
-        }
+            sb.Append("?kp=").Append(kinopoiskId);
         else if (!string.IsNullOrEmpty(imdbId))
-        {
-            sb.Append("&imdb=").Append(Uri.EscapeDataString(imdbId));
-        }
+            sb.Append("?imdb=").Append(Uri.EscapeDataString(imdbId));
 
+        if (string.IsNullOrEmpty(tokenMovie) && kinopoiskId <= 0 && string.IsNullOrEmpty(imdbId))
+            sb.Append('?');
+
+        string separator = sb.ToString().Contains('?') ? "&" : "?";
+        sb.Append(separator).Append("token=").Append(Uri.EscapeDataString(init.token ?? ""));
+
+        if (season > 0)
+            sb.Append("&season=").Append(season);
+        if (episode > 0)
+            sb.Append("&episode=").Append(episode);
+
+        sb.Append("&hidden=trailerButton");
         return sb.ToString();
     }
 
@@ -727,6 +738,9 @@ internal static class AladinNative
                     return act;
             }
         }
+
+        if (season > 0 && episode > 0)
+            return null;
 
         if (trKey != null)
         {
