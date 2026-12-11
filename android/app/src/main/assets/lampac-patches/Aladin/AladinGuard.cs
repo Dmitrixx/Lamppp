@@ -172,8 +172,8 @@ public sealed class AladinGuard
                     _linkHost + "/sarn",
                     AladinRequestKind.Guard,
                     _linkHost + "/",
-                    _linkHost,
-                    RequestTimeoutMs)).ConfigureAwait(false);
+                    origin: null,
+                    timeoutMilliseconds: RequestTimeoutMs)).ConfigureAwait(false);
 
                 if (response.Status == 200 && !string.IsNullOrWhiteSpace(response.Body))
                     return response.Body;
@@ -185,7 +185,7 @@ public sealed class AladinGuard
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, _linkHost + "/sarn");
-        AddFallbackHeaders(request);
+        AddFallbackHeaders(request, includeOrigin: false);
         using var responseMessage = await _fallbackClient.SendAsync(request).ConfigureAwait(false);
         if (!responseMessage.IsSuccessStatusCode)
             return null;
@@ -221,7 +221,7 @@ public sealed class AladinGuard
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
-        AddFallbackHeaders(request);
+        AddFallbackHeaders(request, includeOrigin: true);
         using var responseMessage = await _fallbackClient.SendAsync(request).ConfigureAwait(false);
         if (!responseMessage.IsSuccessStatusCode)
             return null;
@@ -229,7 +229,7 @@ public sealed class AladinGuard
         return await responseMessage.Content.ReadAsStringAsync().ConfigureAwait(false);
     }
 
-    private void AddFallbackHeaders(HttpRequestMessage request)
+    private void AddFallbackHeaders(HttpRequestMessage request, bool includeOrigin)
     {
         request.Headers.TryAddWithoutValidation("User-Agent", AladinBrowser.UserAgent);
         request.Headers.TryAddWithoutValidation("sec-ch-ua", SecChUa);
@@ -238,7 +238,8 @@ public sealed class AladinGuard
         request.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
         request.Headers.TryAddWithoutValidation("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
         request.Headers.TryAddWithoutValidation("Referer", _linkHost + "/");
-        request.Headers.TryAddWithoutValidation("Origin", _linkHost);
+        if (includeOrigin)
+            request.Headers.TryAddWithoutValidation("Origin", _linkHost);
         request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
         request.Headers.TryAddWithoutValidation("sec-fetch-site", "same-origin");
         request.Headers.TryAddWithoutValidation("sec-fetch-mode", "cors");
