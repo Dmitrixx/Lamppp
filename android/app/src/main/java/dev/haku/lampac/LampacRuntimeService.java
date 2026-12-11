@@ -49,9 +49,9 @@ public final class LampacRuntimeService extends Service {
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
     private static final String LAMPAC_SHA256 = "a85f207224b6420970adcf09d4c0bdb77c6c4062b39ad8b9fc5c03c76bba5590";
     private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.2/lampac-nextgen.zip";
-    private static final String ALADIN_CURL_VERSION = "2.3.2";
-    private static final String ALADIN_CURL_URL = "https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.arm-linux-gnueabihf.tar.gz";
-    private static final String ALADIN_CURL_SHA256 = "1cc6b1a140cbcfdf96ab8d889be5b9780fe5871853b6142f9f30e9f589d6eb32";
+    private static final String ALADIN_CURL_VERSION = "2.4.2";
+    private static final String ALADIN_CURL_URL = "https://github.com/lexiforest/curl-impersonate/releases/download/v2.4.2/libcurl-impersonate-v2.4.2.arm-linux-gnueabihf.tar.gz";
+    private static final String ALADIN_CURL_SHA256 = "d5968ff560a88a1e2de618385a30dee82beeef759269a5b5674bdd55da02b5ac";
     private static final String ALADIN_SHIM_SHA256 = "8bd5cbf01105115d95fba7fe73af56f20e72e481bcddb6e77b6b5a353213e9c1";
     private static final long MAX_ALADIN_CURL_ARCHIVE = 32L * 1024L * 1024L;
     private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
@@ -366,7 +366,10 @@ public final class LampacRuntimeService extends Service {
                     ? new File(host.rootfsDir, "opt/lampac") : coreForNative.getParentFile(), "native");
             File nativeLib = new File(nativeDir, "libcurl-impersonate.so.4.8.0");
             File nativeShim = new File(nativeDir, "libaladin_curl_shim.so");
-            if (nativeLib.isFile() && nativeShim.isFile()) {
+            File nativeVersion = new File(nativeDir, ".haku-aladin-version");
+            String installedNativeVersion = readSmallText(nativeVersion);
+            if (nativeLib.isFile() && nativeShim.isFile()
+                    && ALADIN_CURL_VERSION.equals(installedNativeVersion)) {
                 nativeReady = true;
             } else {
                 File shim = new File(stageDir, "native/libaladin_curl_shim.so");
