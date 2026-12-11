@@ -320,24 +320,52 @@ public class AladinController : BaseOnlineController<ModuleConf>
         string edgeHash = AladinNative.CdnControls(stream, init);
 
         var response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
+        bool edgeRefreshed = false;
+        bool transientRetried = false;
+        int maxAttempts = Math.Max(1, mirrors.Count) + 1;
 
-        if (response.Status == 404)
+        for (int attempt = 0; response.Status != 200 && attempt < maxAttempts; attempt++)
         {
-            // A signed CDN mirror can disappear before its URL expires.
-            AladinNative.MarkCdnDead(new Uri(url).Host);
-            url = AladinNative.Rebuild(stream, url);
-            response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
-        }
-        else if (response.Status == 403)
-        {
-            if (response.Header("x-vd") == "client_blocked")
+            bool cdnBlocked = response.Status == 403 &&
+                string.Equals(response.Header("x-vd"), "client_blocked", StringComparison.OrdinalIgnoreCase);
+
+            if (response.Status == 404 || cdnBlocked)
+            {
+                // The current CDN mirror is stale or explicitly blocks this client.
                 AladinNative.MarkCdnDead(new Uri(url).Host);
+                string nextUrl = AladinNative.Rebuild(stream, url);
+                if (string.IsNullOrEmpty(nextUrl) || nextUrl == url)
+                    break;
 
-            await Task.Run(() => AladinNative.Refresh(stream, init));
-            stream.Ws?.WaitForEdge(5000);
-            edgeHash = AladinNative.CdnControls(stream, init);
-            url = AladinNative.Rebuild(stream, url);
-            response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
+                url = nextUrl;
+                edgeHash = AladinNative.CdnControls(stream, init);
+                response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
+                continue;
+            }
+
+            if (response.Status == 403 && !edgeRefreshed)
+            {
+                edgeRefreshed = true;
+                await Task.Run(() => AladinNative.Refresh(stream, init));
+                stream.Ws?.WaitForEdge(5000);
+                edgeHash = AladinNative.CdnControls(stream, init);
+                string refreshedUrl = AladinNative.Rebuild(stream, url);
+                if (!string.IsNullOrEmpty(refreshedUrl))
+                    url = refreshedUrl;
+
+                response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
+                continue;
+            }
+
+            if ((response.Status == 429 || response.Status >= 500) && !transientRetried)
+            {
+                transientRetried = true;
+                await Task.Delay(500);
+                response = await Task.Run(() => stream.Browser.Send("GET", url, null, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, 30000, edgeHash));
+                continue;
+            }
+
+            break;
         }
 
         if (response.Status != 200)
@@ -376,23 +404,53 @@ public class AladinController : BaseOnlineController<ModuleConf>
 
         byte[] bytes = null;
         var response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
+        bool edgeRefreshed = false;
+        bool transientRetried = false;
 
-        if (response.Status == 404)
+        for (int attempt = 0; response.Status < 200 || response.Status >= 300; attempt++)
         {
-            AladinNative.MarkCdnDead(new Uri(url).Host);
-            url = AladinNative.Rebuild(stream, url);
-            response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
-        }
-        else if (response.Status == 403)
-        {
-            if (response.Header("x-vd") == "client_blocked")
+            if (attempt >= 4)
+                break;
+
+            bool cdnBlocked = response.Status == 403 &&
+                string.Equals(response.Header("x-vd"), "client_blocked", StringComparison.OrdinalIgnoreCase);
+
+            if (response.Status == 404 || cdnBlocked)
+            {
                 AladinNative.MarkCdnDead(new Uri(url).Host);
+                string nextUrl = AladinNative.Rebuild(stream, url);
+                if (string.IsNullOrEmpty(nextUrl) || nextUrl == url)
+                    break;
 
-            await Task.Run(() => AladinNative.Refresh(stream, init));
-            stream.Ws?.WaitForEdge(5000);
-            edgeHash = AladinNative.CdnControls(stream, init);
-            url = AladinNative.Rebuild(stream, url);
-            response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
+                url = nextUrl;
+                edgeHash = AladinNative.CdnControls(stream, init);
+                response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
+                continue;
+            }
+
+            if (response.Status == 403 && !edgeRefreshed)
+            {
+                edgeRefreshed = true;
+                await Task.Run(() => AladinNative.Refresh(stream, init));
+                stream.Ws?.WaitForEdge(5000);
+                edgeHash = AladinNative.CdnControls(stream, init);
+                string refreshedUrl = AladinNative.Rebuild(stream, url);
+                if (!string.IsNullOrEmpty(refreshedUrl))
+                    url = refreshedUrl;
+
+                response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
+                continue;
+            }
+
+            if ((response.Status == 429 || response.Status >= 500) && !transientRetried)
+            {
+                transientRetried = true;
+                await Task.Delay(500);
+                response = await Task.Run(() => stream.Browser.FetchBytes(url, AladinRequestKind.Media, stream.PlayerUrl, stream.LinkHost, edgeHash, out bytes));
+                continue;
+            }
+
+            break;
         }
 
         if (bytes == null || response.Status < 200 || response.Status >= 300)
