@@ -724,7 +724,7 @@ async Task<DirectData> ResolveBnsiStream(string token_movie, string t, int s, sh
 
         if (!hasHls)
         {
-            string dynamicBorth = await AladinBorth.ComputeFromHtmlAsync(html, viewporti, linkHost);
+            string dynamicBorth = await AladinBorth.ComputeFromHtmlAsync(html, viewporti, linkHost, playerUrl, init.fingerprintHash);
             if (!string.IsNullOrEmpty(dynamicBorth) && dynamicBorth != borth)
             {
                 bnsiHeaders.RemoveAll(x => x.name == "Borth");
