@@ -367,7 +367,14 @@ public final class LampacRuntimeService extends Service {
             File nativeLib = new File(nativeDir, "libcurl-impersonate.so.4.8.0");
             File nativeShim = new File(nativeDir, "libaladin_curl_shim.so");
             File nativeVersion = new File(nativeDir, ".haku-aladin-version");
-            String installedNativeVersion = readSmallText(nativeVersion);
+            String installedNativeVersion = "";
+            if (nativeVersion.isFile()) {
+                try {
+                    installedNativeVersion = new String(
+                            java.nio.file.Files.readAllBytes(nativeVersion.toPath()),
+                            java.nio.charset.StandardCharsets.UTF_8).trim();
+                } catch (IOException ignored) { }
+            }
             if (nativeLib.isFile() && nativeShim.isFile()
                     && ALADIN_CURL_VERSION.equals(installedNativeVersion)) {
                 nativeReady = true;
