@@ -240,7 +240,6 @@ public sealed class AladinGuard
         request.Headers.TryAddWithoutValidation("Referer", _linkHost + "/");
         if (includeOrigin)
             request.Headers.TryAddWithoutValidation("Origin", _linkHost);
-        request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
         request.Headers.TryAddWithoutValidation("sec-fetch-site", "same-origin");
         request.Headers.TryAddWithoutValidation("sec-fetch-mode", "cors");
         request.Headers.TryAddWithoutValidation("sec-fetch-dest", "empty");
