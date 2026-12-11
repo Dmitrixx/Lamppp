@@ -298,7 +298,7 @@ public static class AladinBorth
     private static string FormatBorth(string transformed, string fingerprintHash = null)
     {
         string fingerprint = fingerprintHash;
-        if (string.IsNullOrEmpty(fingerprint) || fingerprint.Length != 64)
+        if (!AladinGuard.IsFingerprintHash(fingerprint))
         {
             using var sha = SHA256.Create();
             byte[] hashBytes = sha.ComputeHash(Encoding.UTF8.GetBytes("fingerprint-alloha"));
