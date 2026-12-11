@@ -206,7 +206,7 @@ public final class LampacRuntimeService extends Service {
         String savedVersion = preferences.getString("lampac_version", "");
         // An unknown installed version is never trusted solely because the last
         // update check was recent: the Aladin overlay is pinned to a known base.
-        if (!force && !savedVersion.isEmpty() && now - last < UPDATE_CHECK_INTERVAL) return;
+        if (!force && LAMPAC_VERSION.equals(savedVersion) && now - last < UPDATE_CHECK_INTERVAL) return;
         publish("Проверяем новую версию Lampac…");
         JSONObject release;
         HttpURLConnection connection = null;
