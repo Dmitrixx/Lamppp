@@ -55,6 +55,8 @@ public class ModInit : IModuleLoaded, IModuleOnline, IModuleOnlineSpider
             httpversion = 2,
             rch_access = "apk,cors,web",
             stream_access = "apk,cors,web",
+            streamproxy = true,
+            reserve = true,
 
             tlsProfile = "chrome_154",
             // Public constant from the player bundle; can be overridden in init.conf.
