@@ -31,7 +31,21 @@ import java.io.OutputStream;
 
 public class MainActivity extends Activity {
     private static final String LOCAL_SERVER = "http://127.0.0.1:9118";
-    private static final int BG = Color.rgb(10,15,24), PANEL = Color.rgb(22,32,46);
+    private static final int BG = Color.rgb(7,12,22);
+    private static final int PANEL = Color.rgb(15,26,42);
+    private static final int SURFACE = Color.rgb(23,37,56);
+    private static final int FOCUS_SURFACE = Color.rgb(32,53,77);
+    private static final int NAV_SELECTED = Color.rgb(12,62,68);
+    private static final int NAV_FOCUSED = Color.rgb(18,91,96);
+    private static final int OUTLINE = Color.rgb(48,67,91);
+    private static final int ACCENT = Color.rgb(28,211,190);
+    private static final int ACCENT_FOCUS = Color.rgb(61,235,211);
+    private static final int TEXT_PRIMARY = Color.rgb(242,247,252);
+    private static final int TEXT_MUTED = Color.rgb(163,179,198);
+    private static final int DANGER_SURFACE = Color.rgb(58,27,38);
+    private static final int DANGER_FOCUSED = Color.rgb(111,38,53);
+    private static final int DANGER_OUTLINE = Color.rgb(145,61,78);
+    private static final int DANGER_TEXT = Color.rgb(255,185,194);
     private WebView web;
     private LampaAndroidBridge lampaBridge;
     private EditText address;
@@ -59,72 +73,312 @@ public class MainActivity extends Activity {
         showDashboard(0);
         if (prefs.getBoolean("auto_start", false)) startRuntime(LampacRuntimeService.ACTION_START);
     }
-    private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
-    private android.graphics.drawable.GradientDrawable shape(int color,int stroke) {
-        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
-        d.setColor(color); d.setCornerRadius(dp(14)); if(stroke!=Color.TRANSPARENT)d.setStroke(dp(1),stroke); return d;
+
+    private int dp(float value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
-    private LinearLayout.LayoutParams lp(int w,int h) { return new LinearLayout.LayoutParams(w,h); }
-    private void gap(LinearLayout p,int h) { View v=new View(this); p.addView(v,lp(1,dp(h))); }
-    private TextView text(String value,int size,int color,boolean bold) {
-        TextView t=new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
-        if(bold)t.setTypeface(null,android.graphics.Typeface.BOLD); return t;
+
+    private android.graphics.drawable.GradientDrawable shape(int color, int stroke) {
+        return shape(color, stroke, 1, 16);
     }
-    private Button button(String label,boolean primary,Runnable action) {
-        Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(15);
-        b.setTextColor(primary?Color.rgb(8,25,27):Color.WHITE); b.setMinHeight(dp(50)); b.setPadding(dp(14),dp(8),dp(14),dp(8));
-        b.setFocusable(true); b.setBackground(shape(primary?Color.rgb(111,245,211):Color.rgb(31,43,58),Color.rgb(57,76,96)));
-        b.setOnFocusChangeListener((v,focus)->{b.setBackground(shape(focus?Color.rgb(111,245,211):(primary?Color.rgb(111,245,211):Color.rgb(31,43,58)),focus?Color.WHITE:Color.rgb(57,76,96)));b.setTextColor(focus||primary?Color.rgb(8,25,27):Color.WHITE);});
-        b.setOnClickListener(v->action.run()); return b;
+
+    private android.graphics.drawable.GradientDrawable shape(int color, int stroke, int strokeWidth, float radius) {
+        android.graphics.drawable.GradientDrawable drawable = new android.graphics.drawable.GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        if (stroke != Color.TRANSPARENT && strokeWidth > 0) drawable.setStroke(dp(strokeWidth), stroke);
+        return drawable;
     }
-    private void addButton(String label,boolean primary,Runnable action) {
-        content.addView(button(label,primary,action),new LinearLayout.LayoutParams(-1,-2)); gap(content,8);
+
+    private LinearLayout.LayoutParams lp(int width, int height) {
+        return new LinearLayout.LayoutParams(width, height);
     }
-    private void heading(String title,String description) {
-        pageTitle.setText(title); pageDescription.setText(description);
+
+    private void gap(LinearLayout parent, int height) {
+        View spacer = new View(this);
+        parent.addView(spacer, lp(1, dp(height)));
     }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(android.graphics.Typeface.create(
+                "sans-serif", bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+        view.setLineSpacing(dp(2), 1f);
+        return view;
+    }
+
+    private Button button(String label, boolean primary, Runnable action) {
+        return actionButton(label, primary ? 1 : 0, action);
+    }
+
+    private Button dangerButton(String label, Runnable action) {
+        return actionButton(label, 2, action);
+    }
+
+    private Button actionButton(String label, int tone, Runnable action) {
+        Button view = new Button(this);
+        view.setText(label);
+        view.setAllCaps(false);
+        view.setTextSize(15);
+        view.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(58));
+        view.setPadding(dp(14), dp(10), dp(14), dp(10));
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        view.setStateListAnimator(null);
+
+        final int normalBackground = tone == 1 ? ACCENT : tone == 2 ? DANGER_SURFACE : SURFACE;
+        final int focusedBackground = tone == 1 ? ACCENT_FOCUS : tone == 2 ? DANGER_FOCUSED : FOCUS_SURFACE;
+        final int normalBorder = tone == 1 ? ACCENT : tone == 2 ? DANGER_OUTLINE : OUTLINE;
+        final int normalText = tone == 1 ? Color.rgb(5,31,32) : tone == 2 ? DANGER_TEXT : TEXT_PRIMARY;
+        final int focusedText = tone == 1 ? Color.rgb(5,31,32) : TEXT_PRIMARY;
+
+        view.setBackground(shape(normalBackground, normalBorder));
+        view.setTextColor(normalText);
+        view.setOnFocusChangeListener((buttonView, focused) -> {
+            view.setBackground(shape(focused ? focusedBackground : normalBackground,
+                    focused ? Color.WHITE : normalBorder, focused ? 2 : 1, 16));
+            view.setTextColor(focused ? focusedText : normalText);
+        });
+        view.setOnClickListener(buttonView -> action.run());
+        return view;
+    }
+
+    private Button navigationButton(String label, boolean selected, Runnable action) {
+        Button view = new Button(this);
+        view.setText(label);
+        view.setAllCaps(false);
+        view.setTextSize(15);
+        view.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        view.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        view.setPadding(dp(16), 0, dp(10), 0);
+        view.setMinHeight(dp(48));
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        view.setStateListAnimator(null);
+
+        view.setBackground(shape(selected ? NAV_SELECTED : Color.TRANSPARENT,
+                selected ? ACCENT : Color.TRANSPARENT));
+        view.setTextColor(selected ? ACCENT_FOCUS : TEXT_MUTED);
+        view.setOnFocusChangeListener((buttonView, focused) -> {
+            int background = focused ? NAV_FOCUSED : selected ? NAV_SELECTED : Color.TRANSPARENT;
+            int border = focused ? Color.WHITE : selected ? ACCENT : Color.TRANSPARENT;
+            view.setBackground(shape(background, border, focused ? 2 : 1, 14));
+            view.setTextColor(focused || selected ? ACCENT_FOCUS : TEXT_MUTED);
+        });
+        view.setOnClickListener(buttonView -> action.run());
+        return view;
+    }
+
+    private void addButton(String label, boolean primary, Runnable action) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        content.addView(button(label, primary, action), params);
+    }
+
+    private void heading(String title, String description) {
+        pageTitle.setText(title);
+        pageDescription.setText(description);
+    }
+
+    private void addHomeActions() {
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button openLampa = button("Открыть Lampa", true, () -> openLampaEmbedded());
+        Button startServer = button("Запустить сервер", false,
+                () -> startRuntime(LampacRuntimeService.ACTION_START));
+        Button stopServer = dangerButton("Остановить сервер", () -> stopRuntime());
+
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(0, dp(66), 1.2f);
+        openParams.rightMargin = dp(8);
+        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(0, dp(66), 1f);
+        startParams.rightMargin = dp(8);
+        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(0, dp(66), 1f);
+
+        actions.addView(openLampa, openParams);
+        actions.addView(startServer, startParams);
+        actions.addView(stopServer, stopParams);
+        content.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        gap(content, 18);
+    }
+
     private void showDashboard(int section) {
-        web=null; selectedSection=section;
-        ScrollView outer=new ScrollView(this); outer.setFillViewport(true); outer.setBackgroundColor(BG); outer.setFocusable(false);
-        LinearLayout shell=new LinearLayout(this); shell.setOrientation(LinearLayout.HORIZONTAL); shell.setPadding(dp(22),dp(18),dp(22),dp(18));
-        outer.addView(shell,new ScrollView.LayoutParams(-1,-2));
-        nav=new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setPadding(dp(10),dp(12),dp(10),dp(12)); nav.setBackground(shape(PANEL,Color.rgb(49,68,87)));
-        shell.addView(nav,new LinearLayout.LayoutParams(dp(205),-1));
-        TextView brand=text("LAMPAC",22,Color.WHITE,true); brand.setPadding(dp(10),dp(8),0,dp(18)); nav.addView(brand);
-        for(int i=0;i<sections.length;i++) {
-            final int index=i;
-            Button item=button((i==section?"●  ":"   ")+sections[i],i==section,()->showDashboard(index));
-            item.setGravity(Gravity.CENTER_VERTICAL); item.setTextSize(14);
-            LinearLayout.LayoutParams np=lp(-1,dp(48)); np.bottomMargin=dp(5); nav.addView(item,np);
+        web = null;
+        selectedSection = section;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        android.graphics.drawable.GradientDrawable backdrop =
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        new int[]{BG, Color.rgb(9,20,35)});
+        root.setBackground(backdrop);
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.VERTICAL);
+        nav.setPadding(dp(12), dp(14), dp(12), dp(12));
+        nav.setBackground(shape(PANEL, OUTLINE));
+
+        TextView brand = text("LAMPAC", 22, TEXT_PRIMARY, true);
+        brand.setLetterSpacing(0.06f);
+        brand.setPadding(dp(10), dp(8), dp(8), dp(2));
+        nav.addView(brand, lp(-1, -2));
+
+        TextView edition = text("HAKU  •  MEDIA SERVER", 10, ACCENT, true);
+        edition.setLetterSpacing(0.08f);
+        edition.setPadding(dp(10), 0, dp(8), dp(16));
+        nav.addView(edition, lp(-1, -2));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(OUTLINE);
+        nav.addView(divider, lp(-1, dp(1)));
+        gap(nav, 12);
+
+        ScrollView navScroll = new ScrollView(this);
+        navScroll.setFillViewport(false);
+        navScroll.setFocusable(false);
+        navScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout navItems = new LinearLayout(this);
+        navItems.setOrientation(LinearLayout.VERTICAL);
+
+        final Button[] sectionButtons = new Button[sections.length];
+        for (int i = 0; i < sections.length; i++) {
+            final int index = i;
+            Button item = navigationButton(sections[i], i == section, () -> showDashboard(index));
+            sectionButtons[i] = item;
+            LinearLayout.LayoutParams itemParams = lp(-1, dp(48));
+            itemParams.bottomMargin = dp(5);
+            navItems.addView(item, itemParams);
         }
-        LinearLayout right=new LinearLayout(this); right.setOrientation(LinearLayout.VERTICAL); right.setPadding(dp(24),dp(12),dp(12),dp(18));
-        shell.addView(right,new LinearLayout.LayoutParams(0,-2,1));
-        pageTitle=text("",28,Color.WHITE,true); right.addView(pageTitle);
-        pageDescription=text("",15,Color.rgb(164,178,196),false); pageDescription.setPadding(0,dp(5),0,dp(18)); right.addView(pageDescription);
-        LinearLayout stateCard=new LinearLayout(this); stateCard.setOrientation(LinearLayout.VERTICAL); stateCard.setPadding(dp(16),dp(12),dp(16),dp(12)); stateCard.setBackground(shape(PANEL,Color.rgb(49,68,87)));
-        stateCard.addView(text("СОСТОЯНИЕ СЕРВЕРА",11,Color.rgb(135,157,180),true));
-        status=text(prefs.getString("runtime_status","Lampac ещё не установлен"),15,Color.rgb(111,245,211),true);
-        status.setPadding(0,dp(5),0,0); stateCard.addView(status); LinearLayout.LayoutParams sp=lp(-1,-2);sp.bottomMargin=dp(16);right.addView(stateCard,sp);
-        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); right.addView(content,lp(-1,-2));
+        navScroll.addView(navItems, new ScrollView.LayoutParams(-1, -2));
+        nav.addView(navScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        TextView footer = text("УПРАВЛЕНИЕ  •  HAKU", 10, TEXT_MUTED, true);
+        footer.setLetterSpacing(0.06f);
+        footer.setPadding(dp(10), dp(12), dp(8), dp(2));
+        nav.addView(footer, lp(-1, -2));
+
+        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(dp(204), -1);
+        navParams.rightMargin = dp(18);
+        root.addView(nav, navParams);
+
+        ScrollView mainScroll = new ScrollView(this);
+        mainScroll.setFillViewport(true);
+        mainScroll.setFocusable(false);
+        mainScroll.setVerticalScrollBarEnabled(false);
+        root.addView(mainScroll, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(dp(22), dp(10), dp(10), dp(18));
+        mainScroll.addView(right, new ScrollView.LayoutParams(-1, -2));
+
+        pageTitle = text("", 28, TEXT_PRIMARY, true);
+        right.addView(pageTitle, lp(-1, -2));
+
+        pageDescription = text("", 15, TEXT_MUTED, false);
+        pageDescription.setPadding(0, dp(4), 0, dp(18));
+        right.addView(pageDescription, lp(-1, -2));
+
+        LinearLayout stateCard = new LinearLayout(this);
+        stateCard.setOrientation(LinearLayout.HORIZONTAL);
+        stateCard.setGravity(Gravity.CENTER_VERTICAL);
+        stateCard.setPadding(dp(18), dp(14), dp(18), dp(14));
+        stateCard.setBackground(shape(SURFACE, OUTLINE));
+
+        View stateAccent = new View(this);
+        stateAccent.setBackground(shape(ACCENT, Color.TRANSPARENT, 0, 3));
+        stateCard.addView(stateAccent, new LinearLayout.LayoutParams(dp(4), dp(48)));
+
+        LinearLayout stateText = new LinearLayout(this);
+        stateText.setOrientation(LinearLayout.VERTICAL);
+        stateText.setPadding(dp(14), 0, 0, 0);
+        stateText.addView(text("СОСТОЯНИЕ LAMPAC", 11, TEXT_MUTED, true));
+
+        status = text(prefs.getString("runtime_status", "Lampac ещё не установлен"),
+                16, ACCENT_FOCUS, true);
+        status.setPadding(0, dp(4), 0, dp(2));
+        status.setMaxLines(2);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        stateText.addView(status, lp(-1, -2));
+        stateText.addView(text("Локальный адрес  •  127.0.0.1:9118", 13, TEXT_MUTED, false));
+        stateCard.addView(stateText, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout.LayoutParams stateParams = lp(-1, -2);
+        stateParams.bottomMargin = dp(18);
+        right.addView(stateCard, stateParams);
+
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        right.addView(content, lp(-1, -2));
+
         renderSection(section);
-        setContentView(outer);
-        handler.removeCallbacks(statusRefresh); handler.post(statusRefresh);
-        outer.post(()->{if(nav.getChildCount()>1)nav.getChildAt(1).requestFocus();});
+        setContentView(root);
+        handler.removeCallbacks(statusRefresh);
+        handler.post(statusRefresh);
+        root.post(() -> sectionButtons[section].requestFocus());
     }
     private void renderSection(int section) {
         switch(section) {
             case 0:
-                heading("Главная","Управление медиасервером на проекторе HAKU");
-                addButton("Установить и запустить Lampac",true,()->startRuntime(LampacRuntimeService.ACTION_INSTALL_START));
-                addButton("Запустить установленный сервер",false,()->startRuntime(LampacRuntimeService.ACTION_START));
-                addButton("Остановить сервер",false,()->stopRuntime());
-                addButton("Открыть Lampa внутри приложения",true,()->openLampaEmbedded());
-                content.addView(text("Локальный адрес: 127.0.0.1:9118",13,Color.rgb(164,178,196),false));
-                gap(content,18); content.addView(text("ПОДКЛЮЧЕНИЕ К ДРУГОМУ СЕРВЕРУ",12,Color.rgb(135,157,180),true)); gap(content,8);
-                address=new EditText(this); address.setSingleLine(true); address.setTextColor(Color.WHITE); address.setHintTextColor(Color.GRAY);
-                address.setHint("http://192.168.1.20:9118"); address.setText(prefs.getString("server","")); address.setPadding(dp(12),dp(8),dp(12),dp(8)); address.setBackground(shape(PANEL,Color.rgb(57,76,96)));
-                content.addView(address,lp(-1,dp(52))); gap(content,8);
-                addButton("Подключиться",false,()->{String url=normalize(address.getText().toString().trim());if(url==null)Toast.makeText(this,"Введите полный адрес http:// или https://",Toast.LENGTH_LONG).show();else{prefs.edit().putString("server",url).apply();openServer(url);}});
+                heading("Главная","Медиасервер на проекторе HAKU");
+                addHomeActions();
+
+                content.addView(text("ПЕРВАЯ УСТАНОВКА",12,TEXT_MUTED,true));
+                gap(content,8);
+                addButton("Установить и запустить Lampac",false,
+                        () -> startRuntime(LampacRuntimeService.ACTION_INSTALL_START));
+
+                gap(content,8);
+                content.addView(text("ПОДКЛЮЧЕНИЕ К ДРУГОМУ СЕРВЕРУ",12,TEXT_MUTED,true));
+                gap(content,8);
+
+                address = new EditText(this);
+                address.setSingleLine(true);
+                address.setTextColor(TEXT_PRIMARY);
+                address.setHintTextColor(TEXT_MUTED);
+                address.setTextSize(15);
+                address.setHint("http://192.168.1.20:9118");
+                address.setText(prefs.getString("server",""));
+                address.setPadding(dp(14),dp(8),dp(14),dp(8));
+                address.setBackground(shape(SURFACE,OUTLINE));
+                address.setId(View.generateViewId());
+                address.setOnFocusChangeListener((view,focused) ->
+                        address.setBackground(shape(
+                                focused ? FOCUS_SURFACE : SURFACE,
+                                focused ? Color.WHITE : OUTLINE,
+                                focused ? 2 : 1,
+                                14)));
+
+                Button connect = button("Подключиться",false,()->{
+                    String url = normalize(address.getText().toString().trim());
+                    if (url == null) {
+                        Toast.makeText(this,"Введите полный адрес http:// или https://",Toast.LENGTH_LONG).show();
+                    } else {
+                        prefs.edit().putString("server",url).apply();
+                        openServer(url);
+                    }
+                });
+                connect.setTextSize(14);
+                connect.setId(View.generateViewId());
+                address.setNextFocusRightId(connect.getId());
+                connect.setNextFocusLeftId(address.getId());
+
+                LinearLayout connectionRow = new LinearLayout(this);
+                connectionRow.setOrientation(LinearLayout.HORIZONTAL);
+                connectionRow.setGravity(Gravity.CENTER_VERTICAL);
+                connectionRow.addView(address,new LinearLayout.LayoutParams(0,dp(58),1f));
+                LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(dp(158),dp(58));
+                connectParams.leftMargin = dp(10);
+                connectionRow.addView(connect,connectParams);
+                content.addView(connectionRow,lp(-1,-2));
                 break;
             case 1:
                 heading("Обновления","Версии приложения и встроенного медиасервера");
