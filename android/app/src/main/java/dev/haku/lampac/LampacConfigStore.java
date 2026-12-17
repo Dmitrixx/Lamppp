@@ -9,6 +9,9 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -74,6 +77,23 @@ final class LampacConfigStore {
         JSONObject init = read();
         mergeObjects(effective, init);
         return effective;
+    }
+
+    /**
+     * Applies one-time security migrations to generated defaults while preserving
+     * explicitly customized settings. Failed atomic replacement leaves init.conf intact.
+     */
+    boolean enforceSecureDefaults() throws IOException, JSONException {
+        JSONObject init = read();
+        JSONObject base = new JSONObject();
+        if (baseConfigFile.isFile()) {
+            String baseText = new String(readBytes(baseConfigFile), StandardCharsets.UTF_8);
+            if (baseText.startsWith("\\uFEFF")) baseText = baseText.substring(1);
+            base = new JSONObject(stripJsonComments(baseText));
+        }
+        if (!LampacSecurityPolicy.migrateInstallDefaults(init, base)) return false;
+        write(init);
+        return true;
     }
 
     /** Remove JSONC comments without touching comment markers inside quoted URLs or strings. */
@@ -622,20 +642,11 @@ final class LampacConfigStore {
             out.write(data);
             out.getFD().sync();
         }
-        if (torrentSettingsFile.isFile()) copy(torrentSettingsFile, backup);
-        if (torrentSettingsFile.exists() && !torrentSettingsFile.delete()) {
-            tmp.delete();
-            throw new IOException("Не удалось заменить settings.json.");
-        }
-        if (!tmp.renameTo(torrentSettingsFile)) {
-            try {
-                copy(tmp, torrentSettingsFile);
-                tmp.delete();
-            } catch (IOException error) {
-                if (backup.isFile()) copy(backup, torrentSettingsFile);
-                tmp.delete();
-                throw error;
-            }
+        if (torrentSettingsFile.isFile()) copyAtomically(torrentSettingsFile, backup);
+        try {
+            replaceAtomically(tmp, torrentSettingsFile);
+        } finally {
+            if (tmp.exists()) tmp.delete();
         }
     }
 
@@ -676,13 +687,14 @@ final class LampacConfigStore {
         File parent=initFile.getParentFile();
         if(!parent.isDirectory()&&!parent.mkdirs()) throw new IOException("Не удалось создать каталог конфигурации.");
         File backup=new File(parent,"init.conf.android-backup");
-        if(initFile.isFile()) copy(initFile,backup);
+        if(initFile.isFile()) copyAtomically(initFile,backup);
         File tmp=new File(parent,"init.conf.android-tmp");
         byte[] data=(root.toString(2)+"\n").getBytes(StandardCharsets.UTF_8);
         try(FileOutputStream out=new FileOutputStream(tmp)){out.write(data);out.getFD().sync();}
-        if(initFile.exists()&&!initFile.delete()) throw new IOException("Не удалось заменить init.conf.");
-        if(!tmp.renameTo(initFile)) {
-            copy(tmp,initFile); tmp.delete();
+        try {
+            replaceAtomically(tmp,initFile);
+        } finally {
+            if(tmp.exists()) tmp.delete();
         }
     }
 
@@ -704,6 +716,29 @@ final class LampacConfigStore {
     private static void copy(File from,File to) throws IOException {
         try(FileInputStream in=new FileInputStream(from);FileOutputStream out=new FileOutputStream(to)){
             byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.getFD().sync();
+        }
+    }
+
+    private static void replaceAtomically(File source, File destination) throws IOException {
+        try {
+            Files.move(source.toPath(), destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException | UnsupportedOperationException error) {
+            throw new IOException("Файловая система не поддерживает атомарную замену " + destination.getName()
+                    + "; исходный файл оставлен без изменений.", error);
+        }
+    }
+
+    private static void copyAtomically(File source, File destination) throws IOException {
+        File parent = destination.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs()))
+            throw new IOException("Не удалось подготовить каталог резервной копии.");
+        File temporary = new File(parent, destination.getName() + ".android-copy-tmp");
+        try {
+            copy(source, temporary);
+            replaceAtomically(temporary, destination);
+        } finally {
+            if (temporary.exists()) temporary.delete();
         }
     }
 }

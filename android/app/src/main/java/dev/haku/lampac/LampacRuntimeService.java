@@ -42,15 +42,16 @@ public final class LampacRuntimeService extends Service {
     public static final String ACTION_INSTALL_START = "dev.haku.lampac.INSTALL_START";
     public static final String ACTION_START = "dev.haku.lampac.START";
     public static final String ACTION_STOP = "dev.haku.lampac.STOP";
+    public static final String ACTION_FORCE_UPDATE = "dev.haku.lampac.FORCE_UPDATE";
     private static final String TAG = "LampacHAKU";
     private static final String CHANNEL = "lampac-runtime";
     private static final int NOTIFICATION_ID = 9118;
-    private static final String LAMPAC_VERSION = "1.93.2";
+    private static final String LAMPAC_VERSION = LampacSecurityPolicy.APPROVED_LAMPAC_VERSION;
     // Older installs may not have persisted lampac_version; 1.93.1 was the prior bundled baseline.
     private static final String LEGACY_LAMPAC_VERSION_WITHOUT_PREF = "1.93.1";
     private static final String LAMPAC_RELEASE_API = "https://api.github.com/repos/lampac-nextgen/lampac/releases/latest";
-    private static final String LAMPAC_SHA256 = "a85f207224b6420970adcf09d4c0bdb77c6c4062b39ad8b9fc5c03c76bba5590";
-    private static final String LAMPAC_URL = "https://github.com/lampac-nextgen/lampac/releases/download/1.93.2/lampac-nextgen.zip";
+    private static final String LAMPAC_SHA256 = LampacSecurityPolicy.APPROVED_LAMPAC_SHA256;
+    private static final String LAMPAC_URL = LampacSecurityPolicy.APPROVED_LAMPAC_URL;
     private static final long UPDATE_CHECK_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final String DOTNET_VERSION = "10.0.15";
     private static final String DOTNET_ARM32_SHA512 = "487a707e8e16080424e239fb8eeabccaa9d91a520197322d28de8d1dc15ed21edcce2de15f77ee8fa776e27f14708afdc5fa2dfabc75cef459872197de60a589";
@@ -83,7 +84,8 @@ public final class LampacRuntimeService extends Service {
         stopping.set(false);
         worker.execute(() -> {
             try {
-                if (ACTION_INSTALL_START.equals(action)) installAndStart();
+                if (ACTION_INSTALL_START.equals(action)) installAndStart(false);
+                else if (ACTION_FORCE_UPDATE.equals(action)) installAndStart(true);
                 else startInstalledServer();
             } catch (Exception error) {
                 Log.e(TAG, "Lampac operation failed", error);
@@ -100,7 +102,7 @@ public final class LampacRuntimeService extends Service {
         return START_STICKY;
     }
 
-    private void installAndStart() throws Exception {
+    private void installAndStart(boolean forceUpdate) throws Exception {
         ProjectorProotHost host = new ProjectorProotHost(this);
         publish("Проверяем нативный PRoot и готовим каталоги…");
         host.prepare();
@@ -109,7 +111,7 @@ public final class LampacRuntimeService extends Service {
         File rootfs = host.rootfsDir;
         if (new File(rootfs, "opt/dotnet/dotnet").isFile() && containsCoreDll(new File(rootfs, "opt/lampac"))) {
             publish("Найден установленный Lampac. Запускаем без повторной загрузки…");
-            tryUpdateLampac(host, launcher, true);
+            tryUpdateLampac(host, launcher, forceUpdate);
             installTorrServerPatch(host, launcher);
             installJacRedMonitorPatch(host, launcher);
             installLampaWebPatch(host, launcher);
@@ -167,7 +169,7 @@ public final class LampacRuntimeService extends Service {
         String install = "set -e; test -s /tmp/lampac-nextgen.zip; rm -rf /opt/lampac; mkdir -p /opt/lampac; unzip -q /tmp/lampac-nextgen.zip -d /opt/lampac; "
                 + "core=$(find /opt/lampac -type f -name Core.dll -print -quit); test -n \"$core\"; "
                 + "server_dir=$(dirname \"$core\"); test -f \"$server_dir/Shared.dll\"; "
-                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"0.0.0.0\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"BaseModule\":{\"LoadModules\":[\".*\"],\"SkipModules\":[]},\"chromium\":{\"enable\":false},\"gst\":{\"enable\":false},\"TorrServer\":{\"releases\":\"MatriX.152\",\"rdb\":false,\"defaultPasswd\":\"ts\",\"tsport\":9085}}' > \"$server_dir/init.conf\"; "
+                + "printf '%s\\n' '{\"listen\":{\"version\":true,\"ip\":\"127.0.0.1\",\"port\":9118,\"scheme\":\"http\",\"localhost\":\"127.0.0.1\"},\"chromium\":{\"enable\":false},\"gst\":{\"enable\":false},\"TorrServer\":{\"releases\":\"MatriX.152\",\"rdb\":false,\"tsport\":9085}}' > \"$server_dir/init.conf\"; "
                 + "rm -f /tmp/lampac-nextgen.zip; test -x /opt/dotnet/dotnet";
         int installCode;
         try { installCode = runAsRoot(launcher, install); }
@@ -200,7 +202,7 @@ public final class LampacRuntimeService extends Service {
     }
 
     private void tryUpdateLampac(ProjectorProotHost host, ProotLauncher launcher, boolean force) {
-        if (!force && !getSharedPreferences("lampac_haku", MODE_PRIVATE).getBoolean("auto_update", true)) return;
+        if (!force && !getSharedPreferences("lampac_haku", MODE_PRIVATE).getBoolean("auto_update", false)) return;
         try { updateLampacIfNeeded(host, launcher, force); }
         catch (Exception error) {
             Log.w(TAG, "Lampac update failed; keeping installed version", error);
@@ -251,10 +253,14 @@ public final class LampacRuntimeService extends Service {
         if (asset == null) { publish("Для Lampac " + latest + " не найден ZIP-архив; оставлена текущая версия."); return; }
         String url = asset.optString("browser_download_url", "");
         String digest = asset.optString("digest", "");
-        if (!digest.matches("(?i)^sha256:[0-9a-f]{64}$")) { publish("У релиза Lampac нет SHA-256; обновление пропущено."); return; }
+        if (!LampacSecurityPolicy.isApprovedLampacRelease(latest, url, digest)) {
+            publish("Релиз Lampac " + latest + " не входит в список проверенных версий; оставлена текущая версия.");
+            Log.w(TAG, "Lampac release rejected by the pinned version, URL and SHA-256 policy");
+            return;
+        }
         File archive = new File(host.cacheDir, "lampac-update-" + latest + ".zip");
-        publish("Загружаем Lampac " + latest + "…");
-        File downloaded = downloadVerified(url, archive, "SHA-256", digest.substring(7), MAX_LAMPAC_ZIP);
+        publish("Загружаем проверенный Lampac " + latest + "…");
+        File downloaded = downloadVerified(LAMPAC_URL, archive, "SHA-256", LAMPAC_SHA256, MAX_LAMPAC_ZIP);
         File guestTmp = new File(host.rootfsDir, "tmp");
         if (!guestTmp.isDirectory() && !guestTmp.mkdirs()) { downloaded.delete(); throw new IOException("Не удалось подготовить /tmp Debian."); }
         long expanded = zipExpandedSize(downloaded);
@@ -598,7 +604,11 @@ public final class LampacRuntimeService extends Service {
         // GStreamer needs libglib-2.0.so.0, which is not installed in the projector rootfs.
         // Exclude the module itself: gst.enable=false does not stop .NET module initialization.
         try {
-            new LampacConfigStore(this).ensureModuleSkipped("GStreamer");
+            LampacConfigStore configStore = new LampacConfigStore(this);
+            if (configStore.enforceSecureDefaults()) {
+                Log.w(TAG, "Applied safe init.conf migration: loopback-only listener, random TorrServer default password and restored upstream module exclusions.");
+            }
+            configStore.ensureModuleSkipped("GStreamer");
             Log.i(TAG, "GStreamer module excluded from Lampac startup via init.conf.");
         } catch (Exception error) {
             throw new IOException("Не удалось безопасно отключить несовместимый модуль GStreamer: "

@@ -32,7 +32,7 @@ public class ModInit : IModuleLoaded
 
     static bool IsShutdown;
 
-    public static string tspass = CrypTo.md5(DateTime.Now.ToBinary().ToString());
+    public static string tspass = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
     public static string homedir;
 
@@ -214,6 +214,14 @@ public class ModInit : IModuleLoaded
             }
             #endregion
 
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT &&
+                ExpectedTorrServerSha256(conf.releases, downloadUrl) == null)
+            {
+                throw new InvalidOperationException(
+                    "Для TorrServer " + conf.releases + " нет закреплённого SHA-256. Запуск неподтверждённого бинарника заблокирован."
+                );
+            }
+
             #region updatet/install
             async Task install()
             {
@@ -334,6 +342,23 @@ public class ModInit : IModuleLoaded
             }
             #endregion
 
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT &&
+                (!File.Exists(tspath) || !VerifyPinnedTorrServerAsset(tspath, downloadUrl)))
+            {
+                if (File.Exists(tspath))
+                    File.Delete(tspath);
+                await Task.Delay(1000);
+                await install();
+            }
+
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT &&
+                (!File.Exists(tspath) || !VerifyPinnedTorrServerAsset(tspath, downloadUrl)))
+            {
+                throw new InvalidDataException(
+                    "TorrServer binary failed the pinned SHA-256 check for " + Path.GetFileName(downloadUrl)
+                );
+            }
+
             // Never pass a Linux ARMHF ET_EXEC (or another non-Android ELF) to
             // the Android ARM32 PRoot loader. Validate the exact Bionic PIE
             // interpreter immediately before Process.Start, then redownload once.
@@ -380,7 +405,7 @@ public class ModInit : IModuleLoaded
                     tsprocess.StartInfo.RedirectStandardOutput = true;
                     tsprocess.StartInfo.RedirectStandardError = true;
                     tsprocess.StartInfo.FileName = tspath;
-                    tsprocess.StartInfo.Arguments = $"--httpauth -p {conf.tsport} -d \"{homedir}\"";
+                    tsprocess.StartInfo.Arguments = $"--httpauth -p {conf.tsport} -i 127.0.0.1 -d \"{homedir}\"";
 
                     tsprocess.Start();
 
@@ -486,6 +511,57 @@ public class ModInit : IModuleLoaded
         return false;
     }
 
+    static string ExpectedTorrServerSha256(string release, string assetUrl)
+    {
+        if (!string.Equals(release, "MatriX.152", StringComparison.Ordinal))
+            return null;
+
+        string assetName = Path.GetFileName((assetUrl ?? string.Empty).Split('?')[0]);
+        switch (assetName)
+        {
+            case "TorrServer-android-arm7":
+                return "b0268b7394aa070b9272d94314dddc39d986f20dffb7ce582514a301fe15f486";
+            case "TorrServer-gst-linux-arm64":
+                return "043a27cb8031d600307a536eb8bdb684ba139b05f3c3b0218fcc58798d1c8af2";
+            case "TorrServer-linux-arm64":
+                return "4c4de4e0a3f3ecf7ad1efe233cf0287043e35381f1caa8a225dfa89a46c4b7d9";
+            case "TorrServer-linux-arm7":
+                return "f3260c6dd7cc11eb76bc8cbc36b6a89f76d4962d739332eeb1279a361de93165";
+            default:
+                return null;
+        }
+    }
+
+    static bool VerifyPinnedTorrServerAsset(string path, string assetUrl)
+    {
+        string expected = ExpectedTorrServerSha256(conf.releases, assetUrl);
+        if (string.IsNullOrEmpty(expected) || !File.Exists(path))
+        {
+            Log.Error("TorrServer asset has no approved SHA-256 or is missing: {Asset}", Path.GetFileName(assetUrl));
+            return false;
+        }
+
+        try
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var stream = File.OpenRead(path))
+            {
+                string actual = Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
+                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.Error("TorrServer SHA-256 mismatch for {Asset}", Path.GetFileName(assetUrl));
+                    return false;
+                }
+                return true;
+            }
+        }
+        catch (Exception error)
+        {
+            Log.Error(error, "TorrServer SHA-256 verification failed for {Asset}", Path.GetFileName(assetUrl));
+            return false;
+        }
+    }
+
     #region Dispose
     public void Dispose()
     {
@@ -508,8 +584,8 @@ public class ModInit : IModuleLoaded
         conf = ModuleInvoke.Init("TorrServer", new ModuleConf()
         {
             tsport = 9085,
-            releases = "MatriX.135",
-            defaultPasswd = "ts",
+            releases = "MatriX.152",
+            defaultPasswd = string.Empty,
             checkfile = true,
             limit_map = new List<WafLimitRootMap>()
             {

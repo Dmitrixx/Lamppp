@@ -384,7 +384,7 @@ public class MainActivity extends Activity {
                 heading("Обновления","Версии приложения и встроенного медиасервера");
                 addButton("Проверить обновления приложения",true,()->openServer("https://github.com/Dmitrixx/Lamppp/releases"));
                 addButton("Открыть сборки APK",false,()->openServer("https://github.com/Dmitrixx/Lamppp/actions"));
-                addButton("Проверить и обновить Lampac",true,()->{stopRuntime();handler.postDelayed(()->startRuntime(LampacRuntimeService.ACTION_INSTALL_START),2500);});
+                addButton("Проверить и обновить Lampac",true,()->{stopRuntime();handler.postDelayed(()->startRuntime(LampacRuntimeService.ACTION_FORCE_UPDATE),2500);});
                 content.addView(text("При запуске сервера приложение проверяет официальный релиз Lampac NextGen. Если доступна новая версия, она загружается с проверкой SHA-256 и устанавливается с сохранением init.conf. Для ручной проверки сервер будет перезапущен.",13,Color.rgb(164,178,196),false));
                 break;
             case 2:
@@ -416,7 +416,7 @@ public class MainActivity extends Activity {
                 Switch keep=new Switch(this); keep.setText("Не выключать экран при работе"); keep.setTextColor(Color.WHITE); keep.setTextSize(15);
                 keep.setChecked(prefs.getBoolean("keep_screen_on",true)); keep.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("keep_screen_on",on).apply();if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);});
                 content.addView(keep); gap(content,14);
-                Switch updates=new Switch(this); updates.setText("Автоматически обновлять Lampac при запуске сервера"); updates.setTextColor(Color.WHITE); updates.setTextSize(15); updates.setChecked(prefs.getBoolean("auto_update",true)); updates.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_update",on).apply()); content.addView(updates); gap(content,14);
+                Switch updates=new Switch(this); updates.setText("Автоматически обновлять Lampac при запуске сервера"); updates.setTextColor(Color.WHITE); updates.setTextSize(15); updates.setChecked(prefs.getBoolean("auto_update",false)); updates.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_update",on).apply()); content.addView(updates); gap(content,14);
                 Switch auto=new Switch(this); auto.setText("Запускать сервер при открытии приложения"); auto.setTextColor(Color.WHITE); auto.setTextSize(15);
                 auto.setChecked(prefs.getBoolean("auto_start",false)); auto.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_start",on).apply()); content.addView(auto);
                 gap(content,16);
