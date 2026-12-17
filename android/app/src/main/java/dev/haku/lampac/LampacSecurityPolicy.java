@@ -40,7 +40,11 @@ final class LampacSecurityPolicy {
         }
 
         if (listen == null) listen = new JSONObject();
-        if (!LOCAL_BIND_ADDRESS.equals(listen.optString("ip", ""))) {
+        String configuredIp = listen.optString("ip", "").trim();
+        // Migrate unset/base-default and the app's former generated 0.0.0.0
+        // binding. Preserve an explicitly configured concrete LAN address.
+        if (configuredIp.isEmpty() || "any".equalsIgnoreCase(configuredIp)
+                || "0.0.0.0".equals(configuredIp)) {
             listen.put("ip", LOCAL_BIND_ADDRESS);
             init.put("listen", listen);
             changed = true;

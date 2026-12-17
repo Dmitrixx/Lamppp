@@ -46,12 +46,12 @@ public class LampacSecurityPolicyTest {
     @Test
     public void customPasswordAndCustomModulePolicyArePreserved() throws Exception {
         JSONObject init = new JSONObject(
-                "{\"listen\":{\"ip\":\"0.0.0.0\"},"
+                "{\"listen\":{\"ip\":\"192.168.12.211\"},"
                 + "\"BaseModule\":{\"LoadModules\":[\"OnlineRUS\"],\"SkipModules\":[\"Catalog\"]},"
                 + "\"TorrServer\":{\"releases\":\"MatriX.152\",\"defaultPasswd\":\"my-private-pass\"}}");
 
-        assertTrue(LampacSecurityPolicy.migrateInstallDefaults(init, new JSONObject()));
-        assertEquals("127.0.0.1", init.getJSONObject("listen").getString("ip"));
+        assertFalse(LampacSecurityPolicy.migrateInstallDefaults(init, new JSONObject()));
+        assertEquals("192.168.12.211", init.getJSONObject("listen").getString("ip"));
         assertEquals("my-private-pass", init.getJSONObject("TorrServer").getString("defaultPasswd"));
         assertEquals("OnlineRUS", init.getJSONObject("BaseModule").getJSONArray("LoadModules").getString(0));
         assertEquals("Catalog", init.getJSONObject("BaseModule").getJSONArray("SkipModules").getString(0));
