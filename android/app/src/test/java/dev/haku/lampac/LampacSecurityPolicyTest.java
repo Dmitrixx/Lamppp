@@ -70,6 +70,18 @@ public class LampacSecurityPolicyTest {
     }
 
     @Test
+    public void wildcardLanBindIsAllowedOnlyWhenAccsdbIsEnabled() throws Exception {
+        JSONObject init = new JSONObject(
+                "{\"listen\":{\"ip\":\"0.0.0.0\"},"
+                + "\"accsdb\":{\"enable\":true},"
+                + "\"BaseModule\":{\"LoadModules\":[\"OnlineRUS\"],\"SkipModules\":[\"Catalog\"]},"
+                + "\"TorrServer\":{\"releases\":\"MatriX.152\",\"defaultPasswd\":\"private-pass\"}}");
+
+        assertFalse(LampacSecurityPolicy.migrateInstallDefaults(init, new JSONObject()));
+        assertEquals("0.0.0.0", init.getJSONObject("listen").getString("ip"));
+    }
+
+    @Test
     public void newInstallInheritsUpstreamModuleDefaults() throws Exception {
         JSONObject init = new JSONObject(
                 "{\"listen\":{\"ip\":\"127.0.0.1\"},"

@@ -43,21 +43,12 @@ final class LampacSecurityPolicy {
         String configuredIp = listen.optString("ip", "").trim();
         JSONObject accsdb = init.optJSONObject("accsdb");
         boolean networkAuthenticationEnabled = accsdb != null && accsdb.optBoolean("enable", false);
-        boolean loopbackOnly = configuredIp.isEmpty()
-                || "any".equalsIgnoreCase(configuredIp)
-                || "0.0.0.0".equals(configuredIp)
-                || "127.0.0.1".equals(configuredIp)
+        boolean loopbackOnly = "127.0.0.1".equals(configuredIp)
                 || "localhost".equalsIgnoreCase(configuredIp)
                 || "::1".equals(configuredIp);
-        // A non-loopback bind is allowed only when Lampac's account database
-        // authentication is explicitly enabled. This keeps existing LAN
-        // access only when its authentication boundary is active.
+        // Any non-loopback bind, including "any" and 0.0.0.0, is allowed
+        // only when Lampac's account database authentication is enabled.
         if (!loopbackOnly && !networkAuthenticationEnabled) {
-            listen.put("ip", LOCAL_BIND_ADDRESS);
-            init.put("listen", listen);
-            changed = true;
-        } else if (loopbackOnly && (configuredIp.isEmpty()
-                || "any".equalsIgnoreCase(configuredIp) || "0.0.0.0".equals(configuredIp))) {
             listen.put("ip", LOCAL_BIND_ADDRESS);
             init.put("listen", listen);
             changed = true;
