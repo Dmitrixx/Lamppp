@@ -172,7 +172,9 @@ public class MainActivity extends Activity {
             window.setAttributes(attributes);
         }
 
-        TextView title = dialog.findViewById(android.R.id.alertTitle);
+        int titleId = dialog.getContext().getResources()
+                .getIdentifier("alertTitle", "id", "android");
+        TextView title = titleId != 0 ? dialog.findViewById(titleId) : null;
         if (title != null) {
             title.setTextColor(TEXT_PRIMARY);
             title.setTextSize(19);
