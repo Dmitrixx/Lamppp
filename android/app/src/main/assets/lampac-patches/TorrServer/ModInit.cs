@@ -364,7 +364,7 @@ public class ModInit : IModuleLoaded
             // interpreter immediately before Process.Start, then redownload once.
             if (requireAndroidArm32Asset)
             {
-                bool androidBinaryValid = File.Exists(tspath) && IsAndroidArm32Binary(tspath);
+                bool androidBinaryValid = File.Exists(tspath) && VerifyPinnedTorrServerAsset(tspath, downloadUrl) && IsAndroidArm32Binary(tspath);
                 if (!androidBinaryValid)
                 {
                     Log.Error(
