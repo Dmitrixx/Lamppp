@@ -48,6 +48,7 @@ public class LampacSecurityPolicyTest {
         JSONObject init = new JSONObject(
                 "{\"listen\":{\"ip\":\"192.168.12.211\"},"
                 + "\"BaseModule\":{\"LoadModules\":[\"OnlineRUS\"],\"SkipModules\":[\"Catalog\"]},"
+                + "\"accsdb\":{\"enable\":true},"
                 + "\"TorrServer\":{\"releases\":\"MatriX.152\",\"defaultPasswd\":\"my-private-pass\"}}");
 
         assertFalse(LampacSecurityPolicy.migrateInstallDefaults(init, new JSONObject()));
@@ -55,6 +56,17 @@ public class LampacSecurityPolicyTest {
         assertEquals("my-private-pass", init.getJSONObject("TorrServer").getString("defaultPasswd"));
         assertEquals("OnlineRUS", init.getJSONObject("BaseModule").getJSONArray("LoadModules").getString(0));
         assertEquals("Catalog", init.getJSONObject("BaseModule").getJSONArray("SkipModules").getString(0));
+    }
+
+    @Test
+    public void explicitLanBindIsForcedToLoopbackWithoutAccsdbAuthentication() throws Exception {
+        JSONObject init = new JSONObject(
+                "{\"listen\":{\"ip\":\"192.168.12.211\"},"
+                + "\"TorrServer\":{\"releases\":\"MatriX.152\",\"defaultPasswd\":\"private-pass\"}}");
+
+        assertTrue(LampacSecurityPolicy.migrateInstallDefaults(init, new JSONObject()));
+        assertEquals("127.0.0.1", init.getJSONObject("listen").getString("ip"));
+        assertEquals("private-pass", init.getJSONObject("TorrServer").getString("defaultPasswd"));
     }
 
     @Test

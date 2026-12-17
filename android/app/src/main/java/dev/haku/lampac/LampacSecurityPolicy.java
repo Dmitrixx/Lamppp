@@ -41,10 +41,23 @@ final class LampacSecurityPolicy {
 
         if (listen == null) listen = new JSONObject();
         String configuredIp = listen.optString("ip", "").trim();
-        // Migrate unset/base-default and the app's former generated 0.0.0.0
-        // binding. Preserve an explicitly configured concrete LAN address.
-        if (configuredIp.isEmpty() || "any".equalsIgnoreCase(configuredIp)
-                || "0.0.0.0".equals(configuredIp)) {
+        JSONObject accsdb = init.optJSONObject("accsdb");
+        boolean networkAuthenticationEnabled = accsdb != null && accsdb.optBoolean("enable", false);
+        boolean loopbackOnly = configuredIp.isEmpty()
+                || "any".equalsIgnoreCase(configuredIp)
+                || "0.0.0.0".equals(configuredIp)
+                || "127.0.0.1".equals(configuredIp)
+                || "localhost".equalsIgnoreCase(configuredIp)
+                || "::1".equals(configuredIp);
+        // A non-loopback bind is allowed only when Lampac's account database
+        // authentication is explicitly enabled. This keeps existing LAN
+        // access only when its authentication boundary is active.
+        if (!loopbackOnly && !networkAuthenticationEnabled) {
+            listen.put("ip", LOCAL_BIND_ADDRESS);
+            init.put("listen", listen);
+            changed = true;
+        } else if (loopbackOnly && (configuredIp.isEmpty()
+                || "any".equalsIgnoreCase(configuredIp) || "0.0.0.0".equals(configuredIp))) {
             listen.put("ip", LOCAL_BIND_ADDRESS);
             init.put("listen", listen);
             changed = true;
