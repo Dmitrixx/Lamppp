@@ -731,7 +731,7 @@ public class MainActivity extends Activity {
                 TextView title=text(trackerLabel(name),15,TEXT_PRIMARY,true);
                 info.addView(title);
                 String accountSummary=trackerAccountSummary(name,cfg);
-                TextView subtitle=text(accountSummary+"\n"+trackerAvailabilityLabel(name),11,TEXT_MUTED,false);
+                TextView subtitle=text(accountSummary+"\n"+trackerAvailabilityLabel(name),13,TEXT_MUTED,false);
                 info.addView(subtitle);
                 row.addView(info,new LinearLayout.LayoutParams(0,dp(72),1));
 
@@ -760,7 +760,7 @@ public class MainActivity extends Activity {
 
                 row.addView(toggle);
                 checkButtonRef[0]=button("Проверить",false,()->checkTrackerAvailability(tracker,subtitle,checkButtonRef[0],accountSummary,toggle));
-                checkButtonRef[0].setTextSize(11);
+                checkButtonRef[0].setTextSize(12);
                 checkButtonRef[0].setMinHeight(dp(42));
                 checkButtonRef[0].setEnabled(toggle.isChecked());
                 row.addView(checkButtonRef[0]);
@@ -942,8 +942,6 @@ public class MainActivity extends Activity {
             input.setGravity(Gravity.TOP|Gravity.START);
             input.setTypeface(android.graphics.Typeface.MONOSPACE);
         }
-        styleField(input);
-
         styleField(input);
         parent.addView(input,new LinearLayout.LayoutParams(-1,-2));
         gap(parent,7);
@@ -1613,8 +1611,6 @@ public class MainActivity extends Activity {
             search.setPadding(dp(12),dp(8),dp(12),dp(8));
             search.setBackground(shape(PANEL,OUTLINE));
             styleField(search);
-
-            styleField(search);
             content.addView(search,new LinearLayout.LayoutParams(-1,dp(54)));
             gap(content,8);
 
@@ -1691,7 +1687,7 @@ public class MainActivity extends Activity {
                         enableGroup.setTextSize(12);
                         enableGroup.setMinHeight(dp(40));
                         Button disableGroup = button("Отключить группу",false,()->{
-                            new AlertDialog.Builder(this)
+                            AlertDialog groupDialog = new AlertDialog.Builder(this)
                                     .setTitle("Отключить категорию?")
                                     .setMessage("Все элементы категории "+entry.category+" перестанут загружаться после перезапуска Lampac.")
                                     .setNegativeButton("Отмена",null)
@@ -1704,7 +1700,8 @@ public class MainActivity extends Activity {
                                         } catch(Exception error) {
                                             Toast.makeText(this,"Не удалось отключить категорию: "+error.getMessage(),Toast.LENGTH_LONG).show();
                                         }
-                                    }).show();
+                                    }).create();
+                            showStyledDialog(groupDialog);
                         });
                         disableGroup.setTextSize(12);
                         disableGroup.setMinHeight(dp(40));
@@ -1724,7 +1721,7 @@ public class MainActivity extends Activity {
                     TextView name = text(entry.name,15,TEXT_PRIMARY,true);
                     row.addView(name,new LinearLayout.LayoutParams(0,dp(54),1));
                     if (!entry.manifestEnabled) {
-                        TextView locked = text("В манифесте выкл.",11,Color.rgb(255,190,120),true);
+                        TextView locked = text("В манифесте выкл.",13,Color.rgb(255,190,120),true);
                         row.addView(locked);
                     } else {
                         Switch toggle = new Switch(this);
@@ -1916,7 +1913,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmRestartForConfig() {
-        new AlertDialog.Builder(this)
+        AlertDialog restartDialog = new AlertDialog.Builder(this)
                 .setTitle("Перезапустить Lampac?")
                 .setMessage("Текущий просмотр остановится. Сервер перечитает init.conf и запустится с новыми настройками.")
                 .setNegativeButton("Отмена",null)
@@ -1925,7 +1922,8 @@ public class MainActivity extends Activity {
                     stopRuntime();
                     handler.postDelayed(()->startRuntime(LampacRuntimeService.ACTION_START),1800);
                     showDashboard(selectedSection);
-                }).show();
+                }).create();
+        showStyledDialog(restartDialog);
     }
 
     private void editServerPort(String section,String field,int defaultValue) {
@@ -1935,7 +1933,7 @@ public class MainActivity extends Activity {
         try { input.setText(String.valueOf(new LampacConfigStore(this).getPort(section,field,defaultValue))); }
         catch(Exception ignored) { input.setText(String.valueOf(defaultValue)); }
         styleField(input);
-        new AlertDialog.Builder(this).setTitle("Порт "+(field.equals("port")?"HTTP":"TorrServer"))
+        AlertDialog portDialog = new AlertDialog.Builder(this).setTitle("Порт "+(field.equals("port")?"HTTP":"TorrServer"))
                 .setView(input).setNegativeButton("Отмена",null)
                 .setPositiveButton("Сохранить",(dialog,which)->{
                     try {
@@ -1948,7 +1946,8 @@ public class MainActivity extends Activity {
                     } catch(Exception error) {
                         Toast.makeText(this,"Ошибка: "+error.getMessage(),Toast.LENGTH_LONG).show();
                     }
-                }).show();
+                }).create();
+        showStyledDialog(portDialog);
     }
 
     private void editRawConfig() {
@@ -1972,7 +1971,6 @@ public class MainActivity extends Activity {
         editor.setMinLines(14);
         editor.setPadding(dp(12),dp(10),dp(12),dp(10));
         styleField(editor);
-        editor.setMinLines(14);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(editor);
         AlertDialog dialog = new AlertDialog.Builder(this)
@@ -2013,7 +2011,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Резервная копия ещё не создана.",Toast.LENGTH_LONG).show();
                 return;
             }
-            new AlertDialog.Builder(this).setTitle("Восстановить init.conf?")
+            AlertDialog backupDialog = new AlertDialog.Builder(this).setTitle("Восстановить init.conf?")
                     .setMessage("Текущая конфигурация будет заменена последней резервной копией. Перед восстановлением текущий файл также будет сохранён.")
                     .setNegativeButton("Отмена",null)
                     .setPositiveButton("Восстановить",(dialog,which)->{
@@ -2022,7 +2020,8 @@ public class MainActivity extends Activity {
                             prefs.edit().putBoolean("config_restart_pending",true).apply();
                             Toast.makeText(this,"Резервная копия восстановлена. Перезапустите Lampac.",Toast.LENGTH_LONG).show();
                         } catch(Exception error) { Toast.makeText(this,"Ошибка восстановления: "+error.getMessage(),Toast.LENGTH_LONG).show(); }
-                    }).show();
+                    }).create();
+            showStyledDialog(backupDialog);
         } catch(Exception error) {
             Toast.makeText(this,"Не удалось проверить резервную копию: "+error.getMessage(),Toast.LENGTH_LONG).show();
         }
@@ -2455,7 +2454,7 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                new AlertDialog.Builder(this)
+                AlertDialog lampaDialog = new AlertDialog.Builder(this)
                         .setTitle("Встроенная Lampa")
                         .setMessage("Локальный Lampac пока не отвечает. Запустите уже установленный сервер, чтобы открыть Lampa прямо в этом приложении. Для первой установки используйте кнопку «Установить и запустить Lampac».")
                         .setNegativeButton("Отмена", null)
@@ -2463,7 +2462,8 @@ public class MainActivity extends Activity {
                             startRuntime(LampacRuntimeService.ACTION_START);
                             waitForLampacAndOpen();
                         })
-                        .show();
+                        .create();
+                showStyledDialog(lampaDialog);
             });
         }, "lampa-local-check").start();
     }
