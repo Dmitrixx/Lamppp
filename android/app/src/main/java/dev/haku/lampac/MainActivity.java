@@ -110,6 +110,110 @@ public class MainActivity extends Activity {
         return view;
     }
 
+
+    private void styleField(EditText field) {
+        field.setTextColor(TEXT_PRIMARY);
+        field.setHintTextColor(TEXT_MUTED);
+        if (field.getTextSize() < dp(14)) field.setTextSize(15);
+        field.setMinHeight(dp(54));
+        field.setPadding(dp(14), dp(8), dp(14), dp(8));
+        field.setBackground(shape(SURFACE, OUTLINE));
+        field.setOnFocusChangeListener((view, focused) ->
+                field.setBackground(shape(
+                        focused ? FOCUS_SURFACE : SURFACE,
+                        focused ? ACCENT_FOCUS : OUTLINE,
+                        focused ? 2 : 1,
+                        14)));
+    }
+
+    private void styleSwitch(Switch toggle) {
+        toggle.setTextColor(TEXT_PRIMARY);
+        toggle.setTextSize(15);
+        toggle.setMinHeight(dp(52));
+        toggle.setPadding(dp(8), dp(6), dp(8), dp(6));
+        toggle.setFocusable(true);
+        toggle.setFocusableInTouchMode(true);
+        toggle.setStateListAnimator(null);
+        int[][] states = new int[][] {
+                new int[] { android.R.attr.state_checked },
+                new int[] { -android.R.attr.state_checked }
+        };
+        toggle.setThumbTintList(new android.content.res.ColorStateList(
+                states, new int[] { ACCENT_FOCUS, TEXT_MUTED }));
+        toggle.setTrackTintList(new android.content.res.ColorStateList(
+                states, new int[] { Color.rgb(14,104,98), OUTLINE }));
+        toggle.setOnFocusChangeListener((view, focused) ->
+                toggle.setBackground(focused
+                        ? shape(FOCUS_SURFACE, ACCENT_FOCUS, 2, 12)
+                        : shape(Color.TRANSPARENT, Color.TRANSPARENT, 0, 12)));
+    }
+
+    private void styleSpinner(android.widget.Spinner spinner) {
+        spinner.setPadding(dp(10), dp(6), dp(10), dp(6));
+        spinner.setBackground(shape(SURFACE, OUTLINE, 1, 12));
+        spinner.setFocusable(true);
+        spinner.setFocusableInTouchMode(true);
+        spinner.setOnFocusChangeListener((view, focused) ->
+                spinner.setBackground(shape(
+                        focused ? FOCUS_SURFACE : SURFACE,
+                        focused ? ACCENT_FOCUS : OUTLINE,
+                        focused ? 2 : 1,
+                        12)));
+    }
+
+    private void showStyledDialog(AlertDialog dialog) {
+        dialog.show();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(shape(PANEL, OUTLINE, 1, 18));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.dimAmount = 0.58f;
+            window.setAttributes(attributes);
+        }
+
+        TextView title = dialog.findViewById(android.R.id.alertTitle);
+        if (title != null) {
+            title.setTextColor(TEXT_PRIMARY);
+            title.setTextSize(19);
+            title.setTypeface(android.graphics.Typeface.create(
+                    "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        }
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) {
+            message.setTextColor(TEXT_MUTED);
+            message.setTextSize(15);
+            message.setLineSpacing(dp(3), 1f);
+        }
+
+        int[] buttonIds = {
+                AlertDialog.BUTTON_POSITIVE,
+                AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_NEUTRAL
+        };
+        for (int id : buttonIds) {
+            Button action = dialog.getButton(id);
+            if (action == null) continue;
+            boolean primary = id == AlertDialog.BUTTON_POSITIVE;
+            action.setAllCaps(false);
+            action.setTextSize(14);
+            action.setMinHeight(dp(48));
+            action.setPadding(dp(14), dp(8), dp(14), dp(8));
+            action.setStateListAnimator(null);
+            action.setTextColor(primary ? Color.rgb(5,31,32) : TEXT_PRIMARY);
+            action.setBackground(shape(primary ? ACCENT : SURFACE,
+                    primary ? ACCENT : OUTLINE, 1, 12));
+            action.setOnFocusChangeListener((view, focused) ->
+                    action.setBackground(shape(
+                            primary
+                                    ? (focused ? ACCENT_FOCUS : ACCENT)
+                                    : (focused ? FOCUS_SURFACE : SURFACE),
+                            focused ? Color.WHITE : (primary ? ACCENT : OUTLINE),
+                            focused ? 2 : 1,
+                            12)));
+        }
+    }
+
     private Button button(String label, boolean primary, Runnable action) {
         return actionButton(label, primary ? 1 : 0, action);
     }
@@ -141,7 +245,7 @@ public class MainActivity extends Activity {
         view.setTextColor(normalText);
         view.setOnFocusChangeListener((buttonView, focused) -> {
             view.setBackground(shape(focused ? focusedBackground : normalBackground,
-                    focused ? Color.WHITE : normalBorder, focused ? 2 : 1, 16));
+                    focused ? TEXT_PRIMARY : normalBorder, focused ? 2 : 1, 16));
             view.setTextColor(focused ? focusedText : normalText);
         });
         view.setOnClickListener(buttonView -> action.run());
@@ -166,7 +270,7 @@ public class MainActivity extends Activity {
         view.setTextColor(selected ? ACCENT_FOCUS : TEXT_MUTED);
         view.setOnFocusChangeListener((buttonView, focused) -> {
             int background = focused ? NAV_FOCUSED : selected ? NAV_SELECTED : Color.TRANSPARENT;
-            int border = focused ? Color.WHITE : selected ? ACCENT : Color.TRANSPARENT;
+            int border = focused ? TEXT_PRIMARY : selected ? ACCENT : Color.TRANSPARENT;
             view.setBackground(shape(background, border, focused ? 2 : 1, 14));
             view.setTextColor(focused || selected ? ACCENT_FOCUS : TEXT_MUTED);
         });
@@ -353,7 +457,7 @@ public class MainActivity extends Activity {
                 address.setOnFocusChangeListener((view,focused) ->
                         address.setBackground(shape(
                                 focused ? FOCUS_SURFACE : SURFACE,
-                                focused ? Color.WHITE : OUTLINE,
+                                focused ? TEXT_PRIMARY : OUTLINE,
                                 focused ? 2 : 1,
                                 14)));
 
@@ -385,7 +489,7 @@ public class MainActivity extends Activity {
                 addButton("Проверить обновления приложения",true,()->openServer("https://github.com/Dmitrixx/Lamppp/releases"));
                 addButton("Открыть сборки APK",false,()->openServer("https://github.com/Dmitrixx/Lamppp/actions"));
                 addButton("Проверить и обновить Lampac",true,()->{stopRuntime();handler.postDelayed(()->startRuntime(LampacRuntimeService.ACTION_FORCE_UPDATE),2500);});
-                content.addView(text("При запуске сервера приложение проверяет официальный релиз Lampac NextGen. Если доступна новая версия, она загружается с проверкой SHA-256 и устанавливается с сохранением init.conf. Для ручной проверки сервер будет перезапущен.",13,Color.rgb(164,178,196),false));
+                content.addView(text("При запуске сервера приложение проверяет официальный релиз Lampac NextGen. Если доступна новая версия, она загружается с проверкой SHA-256 и устанавливается с сохранением init.conf. Для ручной проверки сервер будет перезапущен.",13,TEXT_MUTED,false));
                 break;
             case 2:
                 heading("Источники","Включение и отключение установленных видеопровайдеров Lampac");
@@ -408,23 +512,27 @@ public class MainActivity extends Activity {
                 addButton("Открыть локальный адрес",false,()->openServer(LOCAL_SERVER));
                 addButton("Остановить сервер",false,()->stopRuntime());
                 addButton("Экспортировать журнал Lampac",true,()->exportLampacLog());
-                content.addView(text("Журнал хранит вывод сервера, включая ошибки источников. Токены, пароли и Cookie автоматически скрываются. Хранятся текущий журнал и один резервный файл.",13,Color.rgb(164,178,196),false));
-                content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,Color.rgb(164,178,196),false));
+                content.addView(text("Журнал хранит вывод сервера, включая ошибки источников. Токены, пароли и Cookie автоматически скрываются. Хранятся текущий журнал и один резервный файл.",13,TEXT_MUTED,false));
+                content.addView(text("Если проверка не проходит, проверьте состояние выше и запустите сервер на вкладке «Главная».",13,TEXT_MUTED,false));
                 break;
             case 7:
                 heading("Настройки","Поведение приложения на Android TV");
-                Switch keep=new Switch(this); keep.setText("Не выключать экран при работе"); keep.setTextColor(Color.WHITE); keep.setTextSize(15);
+                Switch keep=new Switch(this); keep.setText("Не выключать экран при работе"); keep.setTextColor(TEXT_PRIMARY); keep.setTextSize(15);
                 keep.setChecked(prefs.getBoolean("keep_screen_on",true)); keep.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("keep_screen_on",on).apply();if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);});
+                styleSwitch(keep);
+
                 content.addView(keep); gap(content,14);
-                Switch updates=new Switch(this); updates.setText("Автоматически обновлять Lampac при запуске сервера"); updates.setTextColor(Color.WHITE); updates.setTextSize(15); updates.setChecked(prefs.getBoolean("auto_update",false)); updates.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_update",on).apply()); content.addView(updates); gap(content,14);
-                Switch auto=new Switch(this); auto.setText("Запускать сервер при открытии приложения"); auto.setTextColor(Color.WHITE); auto.setTextSize(15);
-                auto.setChecked(prefs.getBoolean("auto_start",false)); auto.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_start",on).apply()); content.addView(auto);
+                Switch updates=new Switch(this); updates.setText("Автоматически обновлять Lampac при запуске сервера"); updates.setTextColor(TEXT_PRIMARY); updates.setTextSize(15); updates.setChecked(prefs.getBoolean("auto_update",false)); updates.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_update",on).apply()); styleSwitch(updates);
+ content.addView(updates); gap(content,14);
+                Switch auto=new Switch(this); auto.setText("Запускать сервер при открытии приложения"); auto.setTextColor(TEXT_PRIMARY); auto.setTextSize(15);
+                auto.setChecked(prefs.getBoolean("auto_start",false)); auto.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("auto_start",on).apply()); styleSwitch(auto);
+ content.addView(auto);
                 gap(content,16);
-                content.addView(text("РАСШИРЕННАЯ КОНФИГУРАЦИЯ",12,Color.rgb(135,157,180),true));
+                content.addView(text("РАСШИРЕННАЯ КОНФИГУРАЦИЯ",12,TEXT_MUTED,true));
                 addButton("Открыть редактор init.conf (JSON)",false,()->editRawConfig());
                 addButton("Восстановить резервную копию init.conf",false,()->restoreConfigBackup());
-                content.addView(text("Редактор предназначен для опытной настройки Lampac. Перед каждым сохранением текущий init.conf копируется в init.conf.android-backup. Некорректный JSON не будет сохранён.",13,Color.rgb(164,178,196),false));
-                content.addView(text("Изменение параметров сервера и переключателей модулей записывается в init.conf. Для применения потребуется перезапуск Lampac; текущий просмотр при этом остановится.",13,Color.rgb(164,178,196),false));
+                content.addView(text("Редактор предназначен для опытной настройки Lampac. Перед каждым сохранением текущий init.conf копируется в init.conf.android-backup. Некорректный JSON не будет сохранён.",13,TEXT_MUTED,false));
+                content.addView(text("Изменение параметров сервера и переключателей модулей записывается в init.conf. Для применения потребуется перезапуск Lampac; текущий просмотр при этом остановится.",13,TEXT_MUTED,false));
                 break;
         }
     }
@@ -586,13 +694,13 @@ public class MainActivity extends Activity {
             String searchMode = jacred.optString("typesearch","webapi");
             boolean jackettEnabled = !jacred.optBoolean("disableJackett",true);
             boolean merge = "jackett".equalsIgnoreCase(jacred.optString("merge",""));
-            content.addView(text("ПОИСК ТОРРЕНТОВ",12,Color.rgb(135,157,180),true));
+            content.addView(text("ПОИСК ТОРРЕНТОВ",12,TEXT_MUTED,true));
             content.addView(text("Режим: "+searchMode.toUpperCase(java.util.Locale.ROOT)
                     +" • встроенные индексаторы: "+(jackettEnabled?"разрешены":"отключены")
                     +" • объединение: "+(merge?"включено":"выключено"),
-                    14,Color.rgb(111,245,211),true));
+                    14,ACCENT_FOCUS,true));
             addButton("Общие настройки JacRed и режим поиска",true,()->editJacRedGlobalSettings());
-            content.addView(text("Лёгкий мониторинг: только включённые трекеры • раз в 30 минут • таймаут 5 секунд • максимум 2 запроса одновременно • без повторов. Результаты кэшируются на 10 минут. Ручная проверка использует настройки прокси JacRed.",12,Color.rgb(164,178,196),false));
+            content.addView(text("Лёгкий мониторинг: только включённые трекеры • раз в 30 минут • таймаут 5 секунд • максимум 2 запроса одновременно • без повторов. Результаты кэшируются на 10 минут. Ручная проверка использует настройки прокси JacRed.",12,TEXT_MUTED,false));
 
             int enabled = 0, auth = 0;
             for(String name:JACRED_TRACKERS) {
@@ -605,8 +713,8 @@ public class MainActivity extends Activity {
             }
             gap(content,6);
             content.addView(text("ИНДЕКСАТОРЫ  •  ВКЛЮЧЕНО "+enabled+"/"+JACRED_TRACKERS.length
-                    +"  •  АККАУНТЫ "+auth,12,Color.rgb(135,157,180),true));
-            content.addView(text("Пароли и Cookie не отображаются на экране. Пустое поле при редактировании оставляет ранее сохранённый секрет без изменений.",12,Color.rgb(164,178,196),false));
+                    +"  •  АККАУНТЫ "+auth,12,TEXT_MUTED,true));
+            content.addView(text("Пароли и Cookie не отображаются на экране. Пустое поле при редактировании оставляет ранее сохранённый секрет без изменений.",12,TEXT_MUTED,false));
             gap(content,8);
 
             for(String name:JACRED_TRACKERS) {
@@ -616,14 +724,14 @@ public class MainActivity extends Activity {
                 LinearLayout row=new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12),dp(7),dp(12),dp(7));
-                row.setBackground(shape(PANEL,Color.rgb(49,68,87)));
+                row.setPadding(dp(14),dp(9),dp(14),dp(9));
+                row.setBackground(shape(SURFACE, OUTLINE));
                 LinearLayout info=new LinearLayout(this);
                 info.setOrientation(LinearLayout.VERTICAL);
-                TextView title=text(trackerLabel(name),15,Color.WHITE,true);
+                TextView title=text(trackerLabel(name),15,TEXT_PRIMARY,true);
                 info.addView(title);
                 String accountSummary=trackerAccountSummary(name,cfg);
-                TextView subtitle=text(accountSummary+"\n"+trackerAvailabilityLabel(name),11,Color.rgb(164,178,196),false);
+                TextView subtitle=text(accountSummary+"\n"+trackerAvailabilityLabel(name),11,TEXT_MUTED,false);
                 info.addView(subtitle);
                 row.addView(info,new LinearLayout.LayoutParams(0,dp(72),1));
 
@@ -631,7 +739,7 @@ public class MainActivity extends Activity {
                 Switch toggle=new Switch(this);
                 toggle.setChecked(cfg.optBoolean("enable",trackerDefaultEnabled(name)));
                 toggle.setText(toggle.isChecked()?"Вкл.":"Выкл.");
-                toggle.setTextColor(Color.rgb(164,178,196));
+                toggle.setTextColor(TEXT_MUTED);
                 toggle.setOnCheckedChangeListener((view,on)->{
                     try {
                         org.json.JSONObject updated=store.getJacRedTrackerConfig(tracker);
@@ -648,6 +756,8 @@ public class MainActivity extends Activity {
                         Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
                     }
                 });
+                styleSwitch(toggle);
+
                 row.addView(toggle);
                 checkButtonRef[0]=button("Проверить",false,()->checkTrackerAvailability(tracker,subtitle,checkButtonRef[0],accountSummary,toggle));
                 checkButtonRef[0].setTextSize(11);
@@ -689,16 +799,17 @@ public class MainActivity extends Activity {
         LinearLayout fields=new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
-        fields.addView(text("ВНЕШНИЙ JACRED • НЕОБЯЗАТЕЛЬНО",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ВНЕШНИЙ JACRED • НЕОБЯЗАТЕЛЬНО",12,ACCENT_FOCUS,true));
         EditText webApiHost=trackerField(fields,"Адрес внешнего JacRed",config.optString("webApiHost",""),"http://server:9118",false,false);
         EditText webApiKey=trackerField(fields,"API-ключ внешнего JacRed",null,
                 hasText(config.optString("webApiKey",""))?"Ключ сохранён • пустое поле оставляет его":"Необязательно",true,false);
         Switch clearWebApiKey=trackerSwitch(fields,"Удалить сохранённый API-ключ",false);
         gap(fields,6);
-        fields.addView(text("РЕЖИМ ПОИСКА",12,Color.rgb(111,245,211),true));
+        fields.addView(text("РЕЖИМ ПОИСКА",12,ACCENT_FOCUS,true));
         String[] modes={"webapi • внешний JacRed","jackett • только встроенные трекеры","red • backend JacRed"};
         String[] values={"webapi","jackett","red"};
         android.widget.Spinner mode=new android.widget.Spinner(this);
+        styleSpinner(mode);
         android.widget.ArrayAdapter<String> modeAdapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,modes);
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         mode.setAdapter(modeAdapter);
@@ -707,31 +818,36 @@ public class MainActivity extends Activity {
         for(int i=0;i<values.length;i++) if(values[i].equals(currentMode)) selected=i;
         mode.setSelection(selected);
         fields.addView(mode);
-        fields.addView(text("webapi — внешний API; jackett — только встроенные индексаторы; red — backend JacRed. Для объединения webapi/red со встроенными трекерами включите соответствующий переключатель.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("webapi — внешний API; jackett — только встроенные индексаторы; red — backend JacRed. Для объединения webapi/red со встроенными трекерами включите соответствующий переключатель.",12,TEXT_MUTED,false));
         gap(fields,10);
 
         Switch useJackett=new Switch(this);
         useJackett.setText("Разрешить встроенные индексаторы Jackett");
-        useJackett.setTextColor(Color.WHITE);
+        useJackett.setTextColor(TEXT_PRIMARY);
         useJackett.setChecked(!config.optBoolean("disableJackett",true));
+        styleSwitch(useJackett);
+
         fields.addView(useJackett);
         gap(fields,6);
         Switch merge=new Switch(this);
         merge.setText("Объединять внешний поиск со встроенными трекерами");
-        merge.setTextColor(Color.WHITE);
+        merge.setTextColor(TEXT_PRIMARY);
         merge.setChecked("jackett".equalsIgnoreCase(config.optString("merge","")));
+        styleSwitch(merge);
+
         fields.addView(merge);
         merge.setOnCheckedChangeListener((view,on)->{if(on&&!useJackett.isChecked())useJackett.setChecked(true);});
         useJackett.setOnCheckedChangeListener((view,on)->{if(!on&&merge.isChecked())merge.setChecked(false);});
-        fields.addView(text("Для режима «jackett» встроенные трекеры уже являются основным поиском, поэтому объединение не требуется. В режимах webapi/red объединение добавляет результаты встроенных индексаторов к внешнему поиску.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Для режима «jackett» встроенные трекеры уже являются основным поиском, поэтому объединение не требуется. В режимах webapi/red объединение добавляет результаты встроенных индексаторов к внешнему поиску.",12,TEXT_MUTED,false));
         gap(fields,10);
 
-        fields.addView(text("ПОИСК И ТАЙМАУТЫ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ПОИСК И ТАЙМАУТЫ",12,ACCENT_FOCUS,true));
         EditText cache=torrentNumberField(fields,"Кэш результатов, минут",jackett.optInt("cacheToMinutes",5),"0–120");
         EditText timeout=torrentNumberField(fields,"Таймаут запроса к трекеру, секунд",jackett.optInt("timeoutSeconds",8),"3–60");
         String[] searchLabels={"query • исходная строка","title • название","title_original • оригинальное название"};
         String[] searchValues={"query","title","title_original"};
         android.widget.Spinner searchLang=new android.widget.Spinner(this);
+        styleSpinner(searchLang);
         android.widget.ArrayAdapter<String> langAdapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,searchLabels);
         langAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         searchLang.setAdapter(langAdapter);
@@ -739,19 +855,21 @@ public class MainActivity extends Activity {
         int langIndex=0;
         for(int i=0;i<searchValues.length;i++)if(searchValues[i].equals(lang))langIndex=i;
         searchLang.setSelection(langIndex);
-        fields.addView(text("Поисковый запрос",13,Color.rgb(111,245,211),true));
+        fields.addView(text("Поисковый запрос",13,ACCENT_FOCUS,true));
         fields.addView(searchLang);
         gap(fields,10);
 
-        fields.addView(text("ИНТЕГРАЦИЯ С LAMPA",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ИНТЕГРАЦИЯ С LAMPA",12,ACCENT_FOCUS,true));
         org.json.JSONObject lampa;
         try { lampa=store.getModuleConfig("LampaWeb"); }
         catch(Exception error) { lampa=new org.json.JSONObject(); }
         org.json.JSONObject plugins=lampa.optJSONObject("initPlugins");
         Switch lampaPlugin=new Switch(this);
         lampaPlugin.setText("Включить JacRed в меню источников Lampa");
-        lampaPlugin.setTextColor(Color.WHITE);
+        lampaPlugin.setTextColor(TEXT_PRIMARY);
         lampaPlugin.setChecked(plugins!=null&&plugins.optBoolean("jacred",false));
+        styleSwitch(lampaPlugin);
+
         fields.addView(lampaPlugin);
 
         ScrollView scroll=new ScrollView(this);
@@ -797,18 +915,18 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private EditText trackerField(LinearLayout parent,String label,String value,String hint,boolean secret,boolean multiline) {
-        parent.addView(text(label,13,Color.rgb(111,245,211),true));
+        parent.addView(text(label,13,ACCENT_FOCUS,true));
         EditText input=new EditText(this);
-        input.setTextColor(Color.WHITE);
-        input.setHintTextColor(Color.GRAY);
+        input.setTextColor(TEXT_PRIMARY);
+        input.setHintTextColor(TEXT_MUTED);
         input.setTextSize(14);
         input.setSingleLine(!multiline);
         input.setPadding(dp(10),dp(8),dp(10),dp(8));
-        input.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        input.setBackground(shape(PANEL,OUTLINE));
         if(secret) {
             input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                     |(multiline?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:0));
@@ -824,6 +942,9 @@ public class MainActivity extends Activity {
             input.setGravity(Gravity.TOP|Gravity.START);
             input.setTypeface(android.graphics.Typeface.MONOSPACE);
         }
+        styleField(input);
+
+        styleField(input);
         parent.addView(input,new LinearLayout.LayoutParams(-1,-2));
         gap(parent,7);
         return input;
@@ -832,8 +953,10 @@ public class MainActivity extends Activity {
     private Switch trackerSwitch(LinearLayout parent,String label,boolean checked) {
         Switch toggle=new Switch(this);
         toggle.setText(label);
-        toggle.setTextColor(Color.WHITE);
+        toggle.setTextColor(TEXT_PRIMARY);
         toggle.setChecked(checked);
+        styleSwitch(toggle);
+
         parent.addView(toggle);
         gap(parent,5);
         return toggle;
@@ -865,7 +988,7 @@ public class MainActivity extends Activity {
         EditText username=null,password=null,cookie=null;
         Switch clearPassword=null,clearCookie=null,clearLogin=null;
         if(loginSupported) {
-            fields.addView(text("УЧЁТНАЯ ЗАПИСЬ",12,Color.rgb(111,245,211),true));
+            fields.addView(text("УЧЁТНАЯ ЗАПИСЬ",12,ACCENT_FOCUS,true));
             username=trackerField(fields,"Логин",login.optString("u",""),"Имя пользователя",false,false);
             password=trackerField(fields,"Пароль",null,hasText(login.optString("p",""))?"Сохранён • пустое поле не меняет пароль":"Введите пароль",true,false);
             clearLogin=trackerSwitch(fields,"Удалить логин и пароль",false);
@@ -873,18 +996,19 @@ public class MainActivity extends Activity {
             cookie=trackerField(fields,"Cookie (вместо автоматического входа)",null,
                     hasText(current.optString("cookie",""))?"Cookie сохранена • вставьте новую или отметьте удаление":"Вставьте полную строку Cookie",true,true);
             clearCookie=trackerSwitch(fields,"Удалить сохранённую Cookie",false);
-            fields.addView(text("Автоматический вход через login.u/login.p поддерживается текущим кодом адаптеров RuTracker, Kinozal, NNM-Club, Toloka, Selezen, Lostfilm и AnimeLayer. Cookie имеет приоритет над автоматическим входом.",12,Color.rgb(164,178,196),false));
+            fields.addView(text("Автоматический вход через login.u/login.p поддерживается текущим кодом адаптеров RuTracker, Kinozal, NNM-Club, Toloka, Selezen, Lostfilm и AnimeLayer. Cookie имеет приоритет над автоматическим входом.",12,TEXT_MUTED,false));
         } else {
-            fields.addView(text("В текущем адаптере этого индексатора автоматический вход по логину/паролю не реализован. Адрес, прокси и параметры поиска доступны.",12,Color.rgb(164,178,196),false));
+            fields.addView(text("В текущем адаптере этого индексатора автоматический вход по логину/паролю не реализован. Адрес, прокси и параметры поиска доступны.",12,TEXT_MUTED,false));
         }
 
         Switch useProxy=trackerSwitch(fields,"Использовать прокси для запросов",current.optBoolean("useproxy",false));
         Switch useProxyStream=trackerSwitch(fields,"Использовать прокси для потоковых запросов",current.optBoolean("useproxystream",false));
         EditText globalProxy=trackerField(fields,"Имя глобального прокси (необязательно)",current.optString("globalnameproxy",""),"Например: proxy1",false,false);
 
-        fields.addView(text("ПРИОРИТЕТ СКАЧИВАНИЯ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ПРИОРИТЕТ СКАЧИВАНИЯ",12,ACCENT_FOCUS,true));
         String[] priorities={"Автоматически / Magnet","Загружать .torrent, если поддерживается"};
         android.widget.Spinner priority=new android.widget.Spinner(this);
+        styleSpinner(priority);
         android.widget.ArrayAdapter<String> priorityAdapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,priorities);
         priorityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         priority.setAdapter(priorityAdapter);
@@ -892,7 +1016,7 @@ public class MainActivity extends Activity {
         fields.addView(priority);
         fields.addView(text(trackerSupportsTorrentDownloadPriority(trackerName)
                 ?"Для этого трекера адаптер умеет запрашивать .torrent вместо прямой Magnet-ссылки."
-                :"Адаптер может игнорировать этот параметр; оставьте автоматический режим.",12,Color.rgb(164,178,196),false));
+                :"Адаптер может игнорировать этот параметр; оставьте автоматический режим.",12,TEXT_MUTED,false));
         gap(fields,7);
 
         addButtonToLayout(fields,"Настроить отдельный прокси",false,()->editTrackerProxy(current,trackerName));
@@ -952,7 +1076,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private void addButtonToLayout(LinearLayout parent,String label,boolean primary,Runnable action) {
@@ -1005,7 +1129,7 @@ public class MainActivity extends Activity {
         EditText attempts=trackerField(fields,"Число попыток обновления прокси",
                 String.valueOf(proxy.optInt("actions_attempts",6)),"1–20",false,false);
         EditText patternAuth=trackerField(fields,"Шаблон авторизации прокси",proxy.optString("pattern_auth",""),"Оставьте пустым для стандартного",false,true);
-        fields.addView(text("Существующие действия обновления прокси сохраняются без изменения. В них могут находиться приватные URL и токены, поэтому они не выводятся в открытом виде.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Существующие действия обновления прокси сохраняются без изменения. В них могут находиться приватные URL и токены, поэтому они не выводятся в открытом виде.",12,TEXT_MUTED,false));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(fields);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Прокси • "+trackerLabel(trackerName))
@@ -1049,7 +1173,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Параметры прокси не сохранены: "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private void putOptional(org.json.JSONObject object,String key,String raw) throws org.json.JSONException {
@@ -1068,7 +1192,7 @@ public class MainActivity extends Activity {
 
             Switch enabled = new Switch(this);
             enabled.setText("Встроенный TorrServer и интеграция с Lampa");
-            enabled.setTextColor(Color.WHITE);
+            enabled.setTextColor(TEXT_PRIMARY);
             enabled.setTextSize(16);
             enabled.setChecked(store.isModuleEnabled("TorrServer"));
             enabled.setOnCheckedChangeListener((view,on)->{
@@ -1084,8 +1208,10 @@ public class MainActivity extends Activity {
                     Toast.makeText(this,"Не удалось сохранить: "+error.getMessage(),Toast.LENGTH_LONG).show();
                 }
             });
+            styleSwitch(enabled);
+
             content.addView(enabled);
-            content.addView(text("Переключатель синхронно управляет модулем TorrServer и плагином torrserver в LampaWeb. После изменения требуется перезапуск Lampac.",12,Color.rgb(164,178,196),false));
+            content.addView(text("Переключатель синхронно управляет модулем TorrServer и плагином torrserver в LampaWeb. После изменения требуется перезапуск Lampac.",12,TEXT_MUTED,false));
             gap(content,14);
 
             addButton("Порт, версия и проверка TorrServer",true,()->editTorrentModuleSettings());
@@ -1093,10 +1219,10 @@ public class MainActivity extends Activity {
             addButton("Трекеры и ретрекеры",true,()->editTorrentTrackerSettings());
             addButton("Применить настройки • перезапустить Lampac",false,()->confirmRestartForConfig());
             gap(content,8);
-            content.addView(text("НАСТРОЙКИ ДВИЖКА",12,Color.rgb(135,157,180),true));
-            content.addView(text("Размер кэша задаётся в MiB, лимит соединений — числом одновременных пиров. Можно отдельно отключить DHT, PEX, UPnP, UTP и отдачу. Не увеличивайте кэш без необходимости: он расходует оперативную память проектора.",13,Color.rgb(164,178,196),false));
+            content.addView(text("НАСТРОЙКИ ДВИЖКА",12,TEXT_MUTED,true));
+            content.addView(text("Размер кэша задаётся в MiB, лимит соединений — числом одновременных пиров. Можно отдельно отключить DHT, PEX, UPnP, UTP и отдачу. Не увеличивайте кэш без необходимости: он расходует оперативную память проектора.",13,TEXT_MUTED,false));
             gap(content,8);
-            content.addView(text("Файл параметров: data/ts/settings.json. Если settings.json уже существует, перед заменой создаётся резервная копия settings.json.android-backup. Новые значения применяются после перезапуска TorrServer/Lampac.",12,Color.rgb(164,178,196),false));
+            content.addView(text("Файл параметров: data/ts/settings.json. Если settings.json уже существует, перед заменой создаётся резервная копия settings.json.android-backup. Новые значения применяются после перезапуска TorrServer/Lampac.",12,TEXT_MUTED,false));
         } catch(Exception error) {
             content.addView(text("Не удалось прочитать настройки TorrServer: "+error.getMessage(),14,Color.rgb(255,170,120),false));
             addButton("Открыть общий редактор init.conf",false,()->editRawConfig());
@@ -1122,31 +1248,37 @@ public class MainActivity extends Activity {
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
 
-        fields.addView(text("ЛОКАЛЬНЫЙ ПОРТ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ЛОКАЛЬНЫЙ ПОРТ",12,ACCENT_FOCUS,true));
         EditText port = new EditText(this);
-        port.setTextColor(Color.WHITE);
+        port.setTextColor(TEXT_PRIMARY);
         port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         port.setSingleLine(true);
         port.setText(String.valueOf(currentPort));
-        port.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        port.setBackground(shape(PANEL,OUTLINE));
+        styleField(port);
+
         fields.addView(port,new LinearLayout.LayoutParams(-1,-2));
         gap(fields,12);
 
-        fields.addView(text("ВЕРСИЯ TORRSERVER",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ВЕРСИЯ TORRSERVER",12,ACCENT_FOCUS,true));
         EditText release = new EditText(this);
-        release.setTextColor(Color.WHITE);
+        release.setTextColor(TEXT_PRIMARY);
         release.setSingleLine(true);
         release.setText(currentRelease);
         release.setHint("latest или MatriX.152");
-        release.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        release.setBackground(shape(PANEL,OUTLINE));
+        styleField(release);
+
         fields.addView(release,new LinearLayout.LayoutParams(-1,-2));
-        fields.addView(text("Для ARM32 требуется MatriX.141.10 или новее. Рекомендуемое значение для проектора — MatriX.152; latest автоматически выбирает последний релиз.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Для ARM32 требуется MatriX.141.10 или новее. Рекомендуемое значение для проектора — MatriX.152; latest автоматически выбирает последний релиз.",12,TEXT_MUTED,false));
         gap(fields,10);
 
         Switch check = new Switch(this);
         check.setText("Сверять размер бинарника после загрузки");
-        check.setTextColor(Color.WHITE);
+        check.setTextColor(TEXT_PRIMARY);
         check.setChecked(currentCheckFile);
+        styleSwitch(check);
+
         fields.addView(check);
 
         ScrollView scroll = new ScrollView(this);
@@ -1169,19 +1301,21 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private EditText torrentNumberField(LinearLayout parent,String label,int value,String hint) {
-        parent.addView(text(label,13,Color.rgb(111,245,211),true));
+        parent.addView(text(label,13,ACCENT_FOCUS,true));
         EditText input = new EditText(this);
-        input.setTextColor(Color.WHITE);
-        input.setHintTextColor(Color.GRAY);
+        input.setTextColor(TEXT_PRIMARY);
+        input.setHintTextColor(TEXT_MUTED);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setSingleLine(true);
         input.setText(String.valueOf(value));
         input.setHint(hint);
-        input.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        input.setBackground(shape(PANEL,OUTLINE));
+        styleField(input);
+
         parent.addView(input,new LinearLayout.LayoutParams(-1,-2));
         gap(parent,8);
         return input;
@@ -1203,42 +1337,48 @@ public class MainActivity extends Activity {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
-        fields.addView(text("ПРОИЗВОДИТЕЛЬНОСТЬ",12,Color.rgb(111,245,211),true));
-        fields.addView(text("Для HAKU с ограниченной оперативной памятью начните с 96–256 MiB. Слишком большой кэш может вызвать нехватку RAM и остановку сервера.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("ПРОИЗВОДИТЕЛЬНОСТЬ",12,ACCENT_FOCUS,true));
+        fields.addView(text("Для HAKU с ограниченной оперативной памятью начните с 96–256 MiB. Слишком большой кэш может вызвать нехватку RAM и остановку сервера.",12,TEXT_MUTED,false));
         gap(fields,8);
 
         EditText cache = new EditText(this);
-        cache.setTextColor(Color.WHITE);
+        cache.setTextColor(TEXT_PRIMARY);
         cache.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         cache.setSingleLine(true);
         cache.setText(String.valueOf(Math.max(1L,bitTorr.optLong("CacheSize",100663296L)/(1024L*1024L))));
         cache.setHint("Кэш, MiB (16–1024)");
-        cache.setBackground(shape(PANEL,Color.rgb(57,76,96)));
-        fields.addView(text("Размер кэша, MiB",13,Color.rgb(111,245,211),true));
+        cache.setBackground(shape(PANEL,OUTLINE));
+        fields.addView(text("Размер кэша, MiB",13,ACCENT_FOCUS,true));
+        styleField(cache);
+
         fields.addView(cache,new LinearLayout.LayoutParams(-1,-2));
         gap(fields,8);
 
         EditText connections = new EditText(this);
-        connections.setTextColor(Color.WHITE);
+        connections.setTextColor(TEXT_PRIMARY);
         connections.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         connections.setSingleLine(true);
         connections.setText(String.valueOf(bitTorr.optInt("ConnectionsLimit",25)));
         connections.setHint("Одновременные соединения (1–200)");
-        connections.setBackground(shape(PANEL,Color.rgb(57,76,96)));
-        fields.addView(text("Лимит соединений",13,Color.rgb(111,245,211),true));
+        connections.setBackground(shape(PANEL,OUTLINE));
+        fields.addView(text("Лимит соединений",13,ACCENT_FOCUS,true));
+        styleField(connections);
+
         fields.addView(connections,new LinearLayout.LayoutParams(-1,-2));
         gap(fields,12);
 
-        fields.addView(text("ПАПКА ДИСКОВОГО КЭША",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ПАПКА ДИСКОВОГО КЭША",12,ACCENT_FOCUS,true));
         EditText savePath = new EditText(this);
-        savePath.setTextColor(Color.WHITE);
-        savePath.setHintTextColor(Color.GRAY);
+        savePath.setTextColor(TEXT_PRIMARY);
+        savePath.setHintTextColor(TEXT_MUTED);
         savePath.setSingleLine(true);
         savePath.setText(bitTorr.optString("TorrentsSavePath",""));
         savePath.setHint("Например: /opt/lampac/data/ts/cache");
-        savePath.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        savePath.setBackground(shape(PANEL,OUTLINE));
+        styleField(savePath);
+
         fields.addView(savePath,new LinearLayout.LayoutParams(-1,-2));
-        fields.addView(text("Для UseDisk нужна существующая или доступная для создания папка в файловой системе Debian PRoot. Пустой путь отключает дисковый кэш.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Для UseDisk нужна существующая или доступная для создания папка в файловой системе Debian PRoot. Пустой путь отключает дисковый кэш.",12,TEXT_MUTED,false));
         gap(fields,12);
 
         EditText readAhead = torrentNumberField(fields,"Доля кэша перед головкой чтения, %",bitTorr.optInt("ReaderReadAHead",95),"5–100");
@@ -1262,15 +1402,17 @@ public class MainActivity extends Activity {
                 "Включить поиск Rutor"
         };
         java.util.LinkedHashMap<String,Switch> toggles = new java.util.LinkedHashMap<>();
-        fields.addView(text("СЕТЬ И КЭШ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("СЕТЬ И КЭШ",12,ACCENT_FOCUS,true));
         for(int i=0;i<keys.length;i++) {
             final String key=keys[i];
             Switch toggle=new Switch(this);
             toggle.setText(labels[i]);
-            toggle.setTextColor(Color.WHITE);
+            toggle.setTextColor(TEXT_PRIMARY);
             toggle.setTextSize(14);
             toggle.setChecked(bitTorr.optBoolean(key,false));
             toggles.put(key,toggle);
+            styleSwitch(toggle);
+
             fields.addView(toggle);
             gap(fields,4);
         }
@@ -1330,7 +1472,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private void editTorrentTrackerSettings() {
@@ -1349,7 +1491,7 @@ public class MainActivity extends Activity {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(12),dp(8),dp(12),dp(8));
-        fields.addView(text("РЕЖИМ РЕТРЕКЕРОВ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("РЕЖИМ РЕТРЕКЕРОВ",12,ACCENT_FOCUS,true));
         String[] modes = {
                 "0 • Не добавлять ретрекеры",
                 "1 • Добавлять ретрекеры",
@@ -1364,25 +1506,27 @@ public class MainActivity extends Activity {
         int currentMode = bitTorr.optInt("RetrackersMode",1);
         mode.setSelection(currentMode>=0&&currentMode<=3?currentMode:1);
         fields.addView(mode);
-        fields.addView(text("Режим 1 обычно подходит для обычного просмотра. Режим 3 заменяет исходные ретрекеры списком TorrServer.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Режим 1 обычно подходит для обычного просмотра. Режим 3 заменяет исходные ретрекеры списком TorrServer.",12,TEXT_MUTED,false));
         gap(fields,12);
 
-        fields.addView(text("ВНЕШНИЙ СПИСОК ТРЕКЕРОВ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("ВНЕШНИЙ СПИСОК ТРЕКЕРОВ",12,ACCENT_FOCUS,true));
         EditText listUrl = new EditText(this);
-        listUrl.setTextColor(Color.WHITE);
-        listUrl.setHintTextColor(Color.GRAY);
+        listUrl.setTextColor(TEXT_PRIMARY);
+        listUrl.setHintTextColor(TEXT_MUTED);
         listUrl.setSingleLine(true);
         listUrl.setText(bitTorr.optString("TrackersListURL",""));
         listUrl.setHint("https://example.org/trackers.txt");
-        listUrl.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        listUrl.setBackground(shape(PANEL,OUTLINE));
+        styleField(listUrl);
+
         fields.addView(listUrl,new LinearLayout.LayoutParams(-1,-2));
-        fields.addView(text("Пустое поле использует встроенные зеркала TorrServer. Пользовательский URL проверяется первым, затем TorrServer пробует зеркала.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Пустое поле использует встроенные зеркала TorrServer. Пользовательский URL проверяется первым, затем TorrServer пробует зеркала.",12,TEXT_MUTED,false));
         gap(fields,10);
 
-        fields.addView(text("СВОЙ СПИСОК ANNOUNCE-АДРЕСОВ",12,Color.rgb(111,245,211),true));
+        fields.addView(text("СВОЙ СПИСОК ANNOUNCE-АДРЕСОВ",12,ACCENT_FOCUS,true));
         EditText trackers = new EditText(this);
-        trackers.setTextColor(Color.WHITE);
-        trackers.setHintTextColor(Color.GRAY);
+        trackers.setTextColor(TEXT_PRIMARY);
+        trackers.setHintTextColor(TEXT_MUTED);
         trackers.setTextSize(13);
         trackers.setGravity(Gravity.TOP|Gravity.START);
         trackers.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -1393,9 +1537,11 @@ public class MainActivity extends Activity {
         trackers.setText(bitTorr.optString("DefaultTrackers",""));
         trackers.setHint("http://tracker.example/announce\nudp://tracker.example:6969/announce");
         trackers.setPadding(dp(10),dp(8),dp(10),dp(8));
-        trackers.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        trackers.setBackground(shape(PANEL,OUTLINE));
+        styleField(trackers);
+
         fields.addView(trackers,new LinearLayout.LayoutParams(-1,-2));
-        fields.addView(text("Один адрес на строку. Поддерживаются http://, https://, udp://, ws:// и wss://. Пустой список оставляет стандартные значения TorrServer.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Один адрес на строку. Поддерживаются http://, https://, udp://, ws:// и wss://. Пустой список оставляет стандартные значения TorrServer.",12,TEXT_MUTED,false));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
@@ -1436,7 +1582,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Не сохранено: "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private void renderConfigEntries(boolean sources) {
@@ -1444,7 +1590,7 @@ public class MainActivity extends Activity {
             LampacConfigStore store = new LampacConfigStore(this);
             java.util.List<LampacConfigStore.Entry> allEntries = store.list(sources);
             if (allEntries.isEmpty()) {
-                content.addView(text("Установленные элементы не найдены. Сначала установите и запустите Lampac.",15,Color.rgb(164,178,196),false));
+                content.addView(text("Установленные элементы не найдены. Сначала установите и запустите Lampac.",15,TEXT_MUTED,false));
                 return;
             }
 
@@ -1454,25 +1600,29 @@ public class MainActivity extends Activity {
                 if (entry.enabled) enabledCount++;
                 categories.add(entry.category);
             }
-            content.addView(text("Включено: "+enabledCount+" из "+allEntries.size()+" • категорий: "+categories.size(),14,Color.rgb(111,245,211),true));
-            content.addView(text("Переключатели сохраняются в init.conf. Изменения вступят в силу после перезапуска Lampac. Модуль с enable=false в manifest.json нельзя включить из этого меню.",12,Color.rgb(164,178,196),false));
+            content.addView(text("Включено: "+enabledCount+" из "+allEntries.size()+" • категорий: "+categories.size(),14,ACCENT_FOCUS,true));
+            content.addView(text("Переключатели сохраняются в init.conf. Изменения вступят в силу после перезапуска Lampac. Модуль с enable=false в manifest.json нельзя включить из этого меню.",12,TEXT_MUTED,false));
             gap(content,10);
 
             EditText search = new EditText(this);
             search.setSingleLine(true);
-            search.setTextColor(Color.WHITE);
-            search.setHintTextColor(Color.GRAY);
+            search.setTextColor(TEXT_PRIMARY);
+            search.setHintTextColor(TEXT_MUTED);
             search.setTextSize(15);
             search.setHint(sources ? "Поиск источника по названию" : "Поиск модуля по названию");
             search.setPadding(dp(12),dp(8),dp(12),dp(8));
-            search.setBackground(shape(PANEL,Color.rgb(57,76,96)));
-            content.addView(search,new LinearLayout.LayoutParams(-1,dp(50)));
+            search.setBackground(shape(PANEL,OUTLINE));
+            styleField(search);
+
+            styleField(search);
+            content.addView(search,new LinearLayout.LayoutParams(-1,dp(54)));
             gap(content,8);
 
             java.util.List<String> categoryOptions = new java.util.ArrayList<>();
             categoryOptions.add("Все категории");
             categoryOptions.addAll(categories);
             android.widget.Spinner categoryFilter = new android.widget.Spinner(this);
+        styleSpinner(categoryFilter);
             android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
                     this,android.R.layout.simple_spinner_item,categoryOptions);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -1480,7 +1630,7 @@ public class MainActivity extends Activity {
             content.addView(categoryFilter,new LinearLayout.LayoutParams(-1,dp(48)));
             gap(content,8);
 
-            TextView visibleSummary = text("",13,Color.rgb(164,178,196),false);
+            TextView visibleSummary = text("",13,TEXT_MUTED,false);
             content.addView(visibleSummary);
             gap(content,6);
             LinearLayout rows = new LinearLayout(this);
@@ -1503,7 +1653,7 @@ public class MainActivity extends Activity {
                 visibleSummary.setText("Показано: "+visible.size()+" • включено: "+active);
                 rows.removeAllViews();
                 if (visible.isEmpty()) {
-                    rows.addView(text("По заданному фильтру ничего не найдено.",14,Color.rgb(164,178,196),false));
+                    rows.addView(text("По заданному фильтру ничего не найдено.",14,TEXT_MUTED,false));
                     return;
                 }
 
@@ -1522,7 +1672,7 @@ public class MainActivity extends Activity {
                         LinearLayout header = new LinearLayout(this);
                         header.setOrientation(LinearLayout.HORIZONTAL);
                         header.setGravity(Gravity.CENTER_VERTICAL);
-                        TextView title = text(categoryTitle(entry.category)+"  "+groupEnabled+"/"+groupTotal,13,Color.rgb(111,245,211),true);
+                        TextView title = text(categoryTitle(entry.category)+"  "+groupEnabled+"/"+groupTotal,13,ACCENT_FOCUS,true);
                         header.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));
                         rows.addView(header,new LinearLayout.LayoutParams(-1,-2));
 
@@ -1569,17 +1719,17 @@ public class MainActivity extends Activity {
                     LinearLayout row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(dp(12),dp(4),dp(12),dp(4));
-                    row.setBackground(shape(PANEL,Color.rgb(49,68,87)));
-                    TextView name = text(entry.name,15,Color.WHITE,true);
-                    row.addView(name,new LinearLayout.LayoutParams(0,dp(48),1));
+                    row.setPadding(dp(14),dp(7),dp(14),dp(7));
+                    row.setBackground(shape(SURFACE, OUTLINE));
+                    TextView name = text(entry.name,15,TEXT_PRIMARY,true);
+                    row.addView(name,new LinearLayout.LayoutParams(0,dp(54),1));
                     if (!entry.manifestEnabled) {
                         TextView locked = text("В манифесте выкл.",11,Color.rgb(255,190,120),true);
                         row.addView(locked);
                     } else {
                         Switch toggle = new Switch(this);
                         toggle.setText(entry.enabled ? "Вкл." : "Выкл.");
-                        toggle.setTextColor(Color.rgb(164,178,196));
+                        toggle.setTextColor(TEXT_MUTED);
                         toggle.setChecked(entry.enabled);
                         toggle.setOnCheckedChangeListener((view,on)->{
                             try {
@@ -1603,6 +1753,8 @@ public class MainActivity extends Activity {
                                 Toast.makeText(this,"Не удалось изменить "+entry.name+": "+error.getMessage(),Toast.LENGTH_LONG).show();
                             }
                         });
+                        styleSwitch(toggle);
+
                         row.addView(toggle);
                     }
                     Button configure = button("Параметры",false,()->editModuleConfig(entry.name));
@@ -1666,7 +1818,7 @@ public class MainActivity extends Activity {
         java.util.LinkedHashMap<String,Object> samples = new java.util.LinkedHashMap<>();
         java.util.HashSet<String> secretFields = new java.util.HashSet<>();
 
-        fields.addView(text("Параметры читаются из init.merge.example.json и текущего init.conf. Пароли и токены не показываются повторно: пустое поле сохраняет прежнее значение.",12,Color.rgb(164,178,196),false));
+        fields.addView(text("Параметры читаются из init.merge.example.json и текущего init.conf. Пароли и токены не показываются повторно: пустое поле сохраняет прежнее значение.",12,TEXT_MUTED,false));
         gap(fields,10);
 
         for(String key : keys) {
@@ -1676,23 +1828,25 @@ public class MainActivity extends Activity {
             boolean secret = key.matches("(?i).*(pass(word)?|pwd|token|secret|cookie|authorization|api.?key|private.?key).*");
             if(secret) secretFields.add(key);
 
-            fields.addView(text(key,13,Color.rgb(111,245,211),true));
+            fields.addView(text(key,13,ACCENT_FOCUS,true));
             if(sample instanceof Boolean) {
                 Switch toggle = new Switch(this);
                 toggle.setText((Boolean)sample ? "Включено" : "Выключено");
-                toggle.setTextColor(Color.WHITE);
+                toggle.setTextColor(TEXT_PRIMARY);
                 toggle.setChecked((Boolean)sample);
                 toggle.setOnCheckedChangeListener((v,on)->toggle.setText(on ? "Включено" : "Выключено"));
                 boolFields.put(key,toggle);
+                styleSwitch(toggle);
+
                 fields.addView(toggle);
             } else {
                 EditText input = new EditText(this);
-                input.setTextColor(Color.WHITE);
-                input.setHintTextColor(Color.GRAY);
+                input.setTextColor(TEXT_PRIMARY);
+                input.setHintTextColor(TEXT_MUTED);
                 input.setTextSize(14);
                 input.setSingleLine(!(sample instanceof org.json.JSONObject) && !(sample instanceof org.json.JSONArray));
                 input.setPadding(dp(10),dp(7),dp(10),dp(7));
-                input.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+                input.setBackground(shape(PANEL,OUTLINE));
                 if(sample instanceof org.json.JSONObject || sample instanceof org.json.JSONArray) {
                     input.setMinLines(3);
                     input.setGravity(Gravity.TOP|Gravity.START);
@@ -1709,6 +1863,8 @@ public class MainActivity extends Activity {
                     else input.setHint("Введите значение");
                 }
                 textFields.put(key,input);
+                styleField(input);
+
                 fields.addView(input,new LinearLayout.LayoutParams(-1,-2));
             }
             gap(fields,8);
@@ -1747,7 +1903,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Не сохранено: проверьте значения. "+error.getMessage(),Toast.LENGTH_LONG).show();
             }
         }));
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private String categoryTitle(String category) {
@@ -1778,6 +1934,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         try { input.setText(String.valueOf(new LampacConfigStore(this).getPort(section,field,defaultValue))); }
         catch(Exception ignored) { input.setText(String.valueOf(defaultValue)); }
+        styleField(input);
         new AlertDialog.Builder(this).setTitle("Порт "+(field.equals("port")?"HTTP":"TorrServer"))
                 .setView(input).setNegativeButton("Отмена",null)
                 .setPositiveButton("Сохранить",(dialog,which)->{
@@ -1804,8 +1961,8 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Не удалось открыть init.conf: " + error.getMessage(), Toast.LENGTH_LONG).show();
             return;
         }
-        editor.setTextColor(Color.WHITE);
-        editor.setHintTextColor(Color.GRAY);
+        editor.setTextColor(TEXT_PRIMARY);
+        editor.setHintTextColor(TEXT_MUTED);
         editor.setTextSize(13);
         editor.setGravity(Gravity.TOP | Gravity.START);
         editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -1814,7 +1971,8 @@ public class MainActivity extends Activity {
         editor.setTypeface(android.graphics.Typeface.MONOSPACE);
         editor.setMinLines(14);
         editor.setPadding(dp(12),dp(10),dp(12),dp(10));
-        editor.setBackground(shape(PANEL,Color.rgb(57,76,96)));
+        styleField(editor);
+        editor.setMinLines(14);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(editor);
         AlertDialog dialog = new AlertDialog.Builder(this)
@@ -1845,7 +2003,7 @@ public class MainActivity extends Activity {
                 }
             });
         });
-        dialog.show();
+        showStyledDialog(dialog);
     }
 
     private void restoreConfigBackup() {
