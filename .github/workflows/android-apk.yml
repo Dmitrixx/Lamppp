@@ -90,13 +90,11 @@ jobs:
           name: haku-lampac-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.ready == 'true'
         with:
           name: haku-lampac-signed-release-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
-# Trigger signed APK build after release signing secrets were configured.
-
-# Rebuild after Android 9 release lint adjustment.
+          retention-days: 7
